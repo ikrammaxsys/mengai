@@ -4,6 +4,9 @@ import { GameScene } from './scene';
 import { FishArt } from './fishModels';
 import { FishViewer } from './fishViewer';
 import type { SavedPainting } from '../../shared/painting';
+import type { SaleQuote, ShopConfig, ShopItem, ShopPlayerData } from '../../shared/shop';
+import { shopThumbnail } from './shopThumbnails';
+import { WardrobePreview } from './wardrobePreview';
 import { Minimap } from './minimap';
 import { ArenaView } from './arenaView';
 import { BowlingNet } from './bowlingNet';
@@ -109,6 +112,18 @@ const weatherName = document.querySelector<HTMLElement>('#weather-name')!;
 const weatherHint = document.querySelector<HTMLElement>('#weather-hint')!;
 const fishPrompt = document.querySelector<HTMLElement>('#fish-prompt')!;
 const jukeboxPrompt = document.querySelector<HTMLElement>('#jukebox-prompt')!;
+const shopPrompt = document.querySelector<HTMLElement>('#shop-prompt')!;
+const transportPrompt = document.querySelector<HTMLButtonElement>('#transport-prompt')!;
+const transportPromptLabel = transportPrompt.querySelector('span')!;
+const shopModal = document.querySelector<HTMLElement>('#shop-modal')!;
+const shopClose = document.querySelector<HTMLButtonElement>('#shop-close')!;
+const shopContent = document.querySelector<HTMLElement>('#shop-content')!;
+const shopCoinCount = document.querySelector<HTMLElement>('#shop-coin-count')!;
+const shopScrapCount = document.querySelector<HTMLElement>('#shop-scrap-count')!;
+const shopSaleFooter = document.querySelector<HTMLElement>('#shop-sale-footer')!;
+const coinCount = document.querySelector<HTMLElement>('#coin-count')!;
+const scrapCount = document.querySelector<HTMLElement>('#scrap-count')!;
+const pinnedGoal = document.querySelector<HTMLElement>('#pinned-goal')!;
 const chatUi = document.querySelector<HTMLElement>('#chat-ui')!;
 const chatToggle = document.querySelector<HTMLButtonElement>('#chat-toggle')!;
 const chatPanel = document.querySelector<HTMLElement>('#chat-panel')!;
@@ -331,6 +346,9 @@ let currentLeaderboard: CatchEntry[] = [];
 let currentCrocodileScores: CrocodileScore[] = [];
 let inventoryItems: InventoryItem[] = [];
 let savedPaintings: SavedPainting[] = [];
+let shopData: ShopPlayerData | null = null;
+let shopConfig: ShopConfig | null = null;
+let currentSaveKey: string | null = null;
 let totalCaught = 0;
 let personalBestFish: InventoryItem | null = null;
 let collectionBests = new Map<FishSpeciesId, InventoryItem>();
@@ -451,6 +469,7 @@ function isNearJukebox(): boolean {
 }
 
 function openJukebox(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || !isNearJukebox()) return;
   jukebox.open();
 }
@@ -842,6 +861,7 @@ function closeArenaParty(partyId: string, reason: string): void {
 }
 
 function requestPortalEntry(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || arenaMode) return;
   portalPromptDismissedUntilExit = true;
   portalPrompt.classList.add('hidden');
@@ -864,6 +884,7 @@ function updatePortalPrompt(): void {
 function hasForwardInput(): boolean { return input.hasForwardInput; }
 
 function togglePaintingMode(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || arenaMode || bowlingMode.isActive || reelGame || scene.fishingState() !== 'idle'
     || isPhotoboothMode || jukebox.isOpen || theater.isFocused || theater.isMenuOpen
     || scene.seatedSeatId || scene.isFerrisRiding) {
@@ -888,6 +909,7 @@ function togglePaintingMode(): void {
  * keyboard E shortcut: stones, seats, Ferris wheel, theater and arena portal.
  */
 function performPrimaryAction(): void {
+  if (transportContextAction()) return;
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (paintingController.isActive()) return;
   if (reelGame) { reelGame.setHeld(true); return; }
@@ -911,6 +933,7 @@ function performPrimaryAction(): void {
   if (seatId && !scene.isSeatOccupied(seatId)) { network.sitAtSeat(seatId); return; }
   if (isNearFerris() && scene.ferrisBoardingReady) { network.boardFerrisWheel(); return; }
   if (isNearJukebox()) { openJukebox(); return; }
+  if (isNearShop()) { openShop(); return; }
   if (isNearPhotobooth()) { enterPhotobooth(); return; }
   if (theater.isNearby) { theater.openMenu(); return; }
   if (!portalPrompt.classList.contains('hidden')) requestPortalEntry();
@@ -919,6 +942,7 @@ function performPrimaryAction(): void {
 
 /** Secondary action: fishing cast/reel or the reel mini-game hold. */
 function performSecondaryAction(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (reelGame) { reelGame.setHeld(true); return; }
   if (arenaMode || bowlingMode.isActive) return;
@@ -968,6 +992,8 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
   if (mode === 'bowling') return { primary: bowlingMode.isCharging ? 'Release' : 'Throw', secondary: '' };
   if (mode === 'arena') return { primary: arenaView.isNearExit() ? 'Leave' : 'Stone', secondary: '' };
   if (reelGame) return { primary: 'Reel', secondary: 'Lift' };
+  if (roomPlayers.get(selfId)?.transport?.mounted) return { primary: 'Dismount', secondary: 'Boost' };
+  if (nearOwnTransport()) return { primary: 'Mount', secondary: 'Cast' };
   const fishing = scene.fishingState();
   const secondary = fishing === 'bite' ? 'Reel' : fishing === 'casting' || fishing === 'waiting' ? 'Stop' : 'Cast';
   let primary = 'Easel';
@@ -978,6 +1004,7 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
     else if (scene.nearbySeatId()) primary = 'Sit';
     else if (isNearFerris() && scene.ferrisBoardingReady) primary = 'Board';
     else if (isNearJukebox()) primary = 'Jukebox';
+    else if (isNearShop()) primary = 'Shop';
     else if (isNearPhotobooth()) primary = 'Photo';
     else if (theater.isNearby) primary = 'Theater';
   }
@@ -1020,6 +1047,7 @@ function syncTouchUi(): void {
     appRoot.classList.toggle('touch-device', supported);
   }
   const blocked = paintingController.isActive() || isPhotoboothMode || jukebox.isOpen || theater.isFocused || theater.isMenuOpen
+    || !shopModal.classList.contains('hidden')
     || !joinScreen.classList.contains('hidden')
     || !fishViewerRoot.classList.contains('hidden')
     || !expandedMap.classList.contains('hidden')
@@ -1116,6 +1144,15 @@ qualitySelect.addEventListener('change', () => {
   applyQualityPreference();
   saveMobileSettings(mobileSettings);
 });
+document.querySelector<HTMLButtonElement>('#copy-save-key')!.addEventListener('click', async () => {
+  if (!currentSaveKey) { showToast('Join a room to copy its save key.'); return; }
+  try {
+    await navigator.clipboard.writeText(currentSaveKey);
+    showToast('Save key copied. Keep it private.');
+  } catch {
+    showToast('Could not copy the save key. Open Mengai over HTTPS to try again.');
+  }
+});
 if (!fullscreenSupported()) {
   fullscreenToggle.classList.add('hidden');
 } else {
@@ -1131,6 +1168,7 @@ if (!fullscreenSupported()) {
 
 function sendLocalMovement(force = false): void {
   if (!joined || typeof network === 'undefined') return;
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   const position = scene.getPosition();
   const rotY = scene.localFacing();
   const moving = !isPhotoboothMode && !jukebox.isOpen && !reelGame && scene.fishingState() === 'idle' && hasForwardInput();
@@ -1200,6 +1238,7 @@ function isNearPhotobooth(): boolean {
 }
 
 function enterPhotobooth(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || isPhotoboothMode || !isNearPhotobooth() || reelGame || scene.fishingState() !== 'idle') return;
   isPhotoboothMode = true;
   previousPhotoboothFacing = scene.localFacing();
@@ -1592,12 +1631,14 @@ function renderSavedPaintings(): void {
 }
 
 function renderBackpack(): void {
-  const totalItems = inventoryItems.length + savedPaintings.length;
+  const trophyCount = shopData?.trophies.filter((trophy) => trophy.soldAt === null).length ?? 0;
+  const totalItems = inventoryItems.length + savedPaintings.length + trophyCount;
   backpackCount.textContent = totalItems > 99 ? '99+' : String(totalItems);
   backpackPaintingCount.textContent = String(savedPaintings.length);
   const fishCount = inventoryItems.filter((item) => item.kind !== 'junk').length;
   const junkCount = inventoryItems.length - fishCount;
   backpackSummary.textContent = `Backpack · ${fishCount} fish${junkCount ? ` · ${junkCount} junk` : ''} · ${savedPaintings.length} paintings`;
+  if (trophyCount) backpackSummary.textContent += ` · ${trophyCount} Buaya ${trophyCount === 1 ? 'Trophy' : 'Trophies'}`;
   backpackFishTab.classList.toggle('active', backpackCategory === 'fish');
   backpackFishTab.setAttribute('aria-pressed', String(backpackCategory === 'fish'));
   backpackPaintingsTab.classList.toggle('active', backpackCategory === 'paintings');
@@ -1639,6 +1680,12 @@ function renderBackpack(): void {
   sortItems(junkItems);
 
   backpackList.replaceChildren();
+  if (trophyCount && selectedSpecies === 'all') {
+    const trophy = document.createElement('p');
+    trophy.className = 'backpack-empty';
+    trophy.textContent = `Buaya Trophy × ${trophyCount} · Sell at Pondside Shop`;
+    backpackList.append(trophy);
+  }
   if (inventoryItems.length === 0) {
     const empty = document.createElement('p'); empty.className = 'backpack-empty'; empty.textContent = 'No fish yet. Go cast a line!';
     backpackList.append(empty); return;
@@ -1660,9 +1707,12 @@ function renderBackpack(): void {
     const title = document.createElement('strong'); title.textContent = species.name;
     const meta = document.createElement('span'); meta.className = 'backpack-row-meta'; meta.textContent = `${item.weightKg.toFixed(2)} kg · ${timeAgo(item.caughtAt)}`;
     const rarity = document.createElement('span'); rarity.className = 'backpack-rarity'; rarity.textContent = item.rarity;
+    const favourite = shopData?.favouriteCatchIds.includes(item.catchId) ?? false;
+    if (shopConfig) meta.textContent += ` · ${shopFishPrice(item)} coins at full rate`;
     details.append(title, meta, rarity);
     const actions = document.createElement('div'); actions.className = 'backpack-row-actions';
     const cook = document.createElement('button'); cook.type = 'button'; cook.dataset.action = 'cook'; cook.textContent = 'Cook';
+    cook.disabled = favourite;
     cook.addEventListener('click', () => network.cookFish(item.catchId));
     const hold = document.createElement('button'); hold.type = 'button'; hold.dataset.action = 'hold';
     hold.textContent = myHeldFish?.catchId === item.catchId ? 'Put away' : 'Hold';
@@ -1671,6 +1721,7 @@ function renderBackpack(): void {
       else holdFish(item.catchId);
     });
     const release = document.createElement('button'); release.type = 'button'; release.dataset.action = 'release';
+    release.disabled = favourite;
     release.className = 'release-button';
     if (pendingReleaseId === item.catchId) {
       release.textContent = 'Sure?';
@@ -1683,6 +1734,12 @@ function renderBackpack(): void {
       release.addEventListener('click', () => { pendingReleaseId = item.catchId; renderBackpack(); });
       actions.append(cook, hold, release);
     }
+    const lock = document.createElement('button');
+    lock.type = 'button';
+    lock.textContent = favourite ? 'Unlock' : 'Favourite';
+    lock.setAttribute('aria-pressed', String(favourite));
+    lock.addEventListener('click', () => network.setFavourite(item.catchId, !favourite));
+    actions.append(lock);
     row.addEventListener('click', (event) => {
       if ((event.target as HTMLElement).closest('button')) return;
       openFishViewer(itemCatchEntry(item));
@@ -1788,6 +1845,605 @@ function addInventoryItem(item: InventoryItem): void {
   }
   inventoryItems.sort((a, b) => b.caughtAt - a.caughtAt);
   renderBackpack();
+}
+
+let shopTab: 'sell' | 'shop' | 'wardrobe' | 'history' | 'transport' | 'garage' = 'sell';
+let selectedTransportId: string | null = null;
+let lastTransportInputAt = 0;
+const garageToggle = document.querySelector<HTMLButtonElement>('#garage-toggle')!;
+const shopTitle = document.querySelector<HTMLElement>('#shop-title')!;
+const shopStatus = document.querySelector<HTMLElement>('#shop-status')!;
+const shopTabs = document.querySelector<HTMLElement>('.shop-tabs')!;
+const wardrobeButton = document.querySelector<HTMLButtonElement>('#backpack-wardrobe')!;
+const shopTabsButtons = shopTabs.querySelectorAll<HTMLButtonElement>('button');
+let shopFromBackpack = false;
+let wardrobeSelection: string | null = null;
+let wardrobeCanvas: HTMLCanvasElement | null = null;
+let wardrobePreview: WardrobePreview | null = null;
+const selectedForSale = new Set<string>();
+const shopFishThumbnails = new Map<FishSpeciesId, string>();
+let pendingSaleQuote: SaleQuote | null = null;
+let requestedSaleIds: string[] = [];
+
+function isNearShop(): boolean {
+  const stall = shopConfig?.stall ?? { x: -7.5, z: -10.5, interactionRadius: 3.2 };
+  const position = scene.getPosition();
+  return Math.hypot(position.x - stall.x, position.z - stall.z) <= stall.interactionRadius;
+}
+
+function openShop(): void {
+  if (!joined || !isNearShop()) return;
+  shopFromBackpack = false;
+  shopTitle.textContent = 'Pondside Shop';
+  shopTabs.classList.remove('hidden');
+  setShopTab('sell');
+  setShopStatus();
+  keys.clear();
+  shopModal.classList.remove('hidden');
+  touchControls.releaseMovement();
+  shopClose.focus();
+  renderShop();
+  network.openShop();
+}
+
+function closeShop(): void {
+  shopModal.classList.add('hidden');
+  selectedForSale.clear();
+  pendingSaleQuote = null;
+  requestedSaleIds = [];
+  if (shopTab === 'garage') {
+    garageToggle.focus();
+    return;
+  }
+  if (shopFromBackpack) {
+    wardrobeButton.focus();
+    return;
+  }
+  shopPrompt.classList.toggle('hidden', !isNearShop());
+  if (!shopPrompt.classList.contains('hidden')) shopPrompt.focus();
+}
+
+function nearOwnTransport(): boolean {
+  const ride = roomPlayers.get(selfId)?.transport;
+  if (!ride || ride.mounted) return false;
+  const position = scene.getPosition();
+  return Math.hypot(position.x - ride.x, position.z - ride.z) <= 2.6;
+}
+
+function transportContextAction(): boolean {
+  if (!joined || !shopModal.classList.contains('hidden')) return false;
+  if (roomPlayers.get(selfId)?.transport?.mounted) network.transport('dismount');
+  else if (nearOwnTransport() && !reelGame && !arenaMode && !bowlingMode.isActive && !paintingController.isActive()) network.transport('mount');
+  else return false;
+  scene.unlockTransportAudio();
+  return true;
+}
+transportPrompt.addEventListener('click', transportContextAction);
+
+function openGarage(): void {
+  if (!joined || arenaMode || bowlingMode.isActive || paintingController.isActive() || reelGame || !shopModal.classList.contains('hidden')) return;
+  shopFromBackpack = false;
+  scene.unlockTransportAudio();
+  shopTitle.textContent = 'Garage';
+  shopTabs.classList.add('hidden');
+  setShopStatus();
+  setShopTab('garage');
+  keys.clear();
+  touchControls.releaseMovement();
+  shopModal.classList.remove('hidden');
+  renderShop();
+  shopClose.focus();
+}
+garageToggle.addEventListener('click', openGarage);
+window.addEventListener('pointerdown', () => scene.unlockTransportAudio(), { once: true });
+window.addEventListener('keydown', () => scene.unlockTransportAudio(), { once: true });
+
+shopPrompt.addEventListener('click', openShop);
+shopClose.addEventListener('click', closeShop);
+document.querySelector('.shop-backdrop')?.addEventListener('click', closeShop);
+function setShopTab(tab: typeof shopTab): void {
+  shopTab = tab;
+  for (const button of shopTabsButtons) {
+    const selected = button.dataset.tab === tab;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
+}
+function setShopStatus(message = ''): void {
+  shopStatus.textContent = message;
+  shopStatus.classList.toggle('hidden', !message);
+}
+shopTabsButtons.forEach((button) => button.addEventListener('click', () => {
+  setShopTab(button.dataset.tab as typeof shopTab);
+  setShopStatus();
+  renderShop();
+}));
+wardrobeButton.addEventListener('click', () => {
+  if (!joined || !shopData) return;
+  shopFromBackpack = true;
+  setShopStatus();
+  shopTitle.textContent = 'Avatar Wardrobe';
+  shopTabs.classList.add('hidden');
+  keys.clear();
+  touchControls.releaseMovement();
+  shopModal.classList.remove('hidden');
+  setShopTab('wardrobe');
+  renderShop();
+  shopClose.focus();
+});
+
+function updateEconomyHud(): void {
+  const coins = shopData?.coins ?? 0;
+  const scrap = shopData?.scrap ?? 0;
+  coinCount.textContent = coins.toLocaleString();
+  scrapCount.textContent = scrap.toLocaleString();
+  shopCoinCount.textContent = coins.toLocaleString();
+  shopScrapCount.textContent = scrap.toLocaleString();
+  const pinnedItem = shopData?.pinnedItem;
+  const goal = shopConfig?.items.find((item) => item.id === pinnedItem);
+  pinnedGoal.classList.toggle('hidden', !goal);
+  if (goal) pinnedGoal.textContent = `${goal.name} · ${coins.toLocaleString()}/${goal.price.toLocaleString()} coins${goal.scrap ? ` · ${scrap}/${goal.scrap} scrap` : ''}`;
+}
+
+function showCoinFloat(amount: number): void {
+  if (!amount) return;
+  const bubble = document.createElement('div');
+  bubble.className = 'coin-float';
+  bubble.textContent = `${amount > 0 ? '+' : '−'}${Math.abs(amount).toLocaleString()} coins`;
+  document.body.append(bubble);
+  window.setTimeout(() => bubble.remove(), 1200);
+}
+
+function shopFishPrice(item: InventoryItem): number {
+  if (item.kind === 'junk') return 0;
+  const species = FISH_CONFIG.species.find((entry) => entry.id === item.species);
+  if (!species) return 0;
+  const base = shopConfig?.baseValues?.[species.id] ?? 0;
+  const position = (item.weightKg - species.minKg) / Math.max(0.0001, species.maxKg - species.minKg);
+  const factor = (shopConfig?.weightFactor?.baseline ?? 0.7) + (shopConfig?.weightFactor?.weightRange ?? 0.6) * Math.max(0, Math.min(1, position));
+  return Math.max(1, Math.round(base * factor));
+}
+
+function renderCatchSale(wallet: ShopPlayerData): void {
+  const protectedIds = new Set(wallet.favouriteCatchIds);
+  const available = new Set(inventoryItems.filter((item) => !protectedIds.has(item.catchId)).map((item) => item.catchId));
+  const sellableFish = inventoryItems.filter((item) => speciesConfig(item.species).kind !== 'junk' && available.has(item.catchId));
+  for (const id of selectedForSale) if (!available.has(id)) selectedForSale.delete(id);
+  const toolbar = document.createElement('div');
+  toolbar.className = 'shop-row-actions shop-sale-toolbar';
+  const selectAll = document.createElement('button');
+  selectAll.type = 'button';
+  selectAll.textContent = sellableFish.length > 500 ? 'Select first 500 fish' : 'Select all fish';
+  selectAll.disabled = !sellableFish.length;
+  selectAll.addEventListener('click', () => {
+    selectedForSale.clear();
+    for (const item of sellableFish.slice(0, 500)) selectedForSale.add(item.catchId);
+    pendingSaleQuote = null;
+    requestedSaleIds = [];
+    renderShop();
+  });
+  const saleAction = document.createElement('button');
+  saleAction.type = 'button';
+  saleAction.className = 'shop-sale-action';
+  const updateSaleAction = () => {
+    saleAction.textContent = pendingSaleQuote ? 'Confirm sale' : `Sell (${selectedForSale.size})`;
+    saleAction.disabled = selectedForSale.size === 0;
+  };
+  updateSaleAction();
+  saleAction.addEventListener('click', () => {
+    if (pendingSaleQuote) {
+      saleAction.disabled = true;
+      network.sellSelected(pendingSaleQuote);
+      return;
+    }
+    requestedSaleIds = [...selectedForSale];
+    network.quoteSale(requestedSaleIds);
+  });
+  toolbar.append(selectAll);
+  shopContent.append(toolbar);
+  shopSaleFooter.append(saleAction);
+  shopSaleFooter.classList.remove('hidden');
+  if (pendingSaleQuote) {
+    const quote = pendingSaleQuote;
+    const reviewRow = document.createElement('div');
+    reviewRow.className = 'shop-row shop-sale-review';
+    const payout = document.createElement('span');
+    payout.textContent = `${quote.catchIds.length} selected · +${quote.coins.toLocaleString()} coins · +${quote.scrap.toLocaleString()} scrap. Wallet after sale: ${quote.balance.coins.toLocaleString()} coins, ${quote.balance.scrap.toLocaleString()} scrap.`;
+    reviewRow.append(payout);
+    shopSaleFooter.prepend(reviewRow);
+  }
+  if (!inventoryItems.length) {
+    const empty = document.createElement('p');
+    empty.textContent = 'Catches in your Backpack will appear here.';
+    shopContent.append(empty);
+  }
+  for (const item of inventoryItems) {
+    const species = speciesConfig(item.species);
+    const row = document.createElement('div');
+    row.className = 'shop-row';
+    const label = document.createElement('label');
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = selectedForSale.has(item.catchId);
+    checkbox.disabled = protectedIds.has(item.catchId);
+    checkbox.addEventListener('change', () => {
+      if (checkbox.checked && selectedForSale.size >= 500) {
+        checkbox.checked = false;
+        return;
+      }
+      if (checkbox.checked) selectedForSale.add(item.catchId);
+      else selectedForSale.delete(item.catchId);
+      pendingSaleQuote = null;
+      requestedSaleIds = [];
+      updateSaleAction();
+      shopSaleFooter.querySelector('.shop-sale-review')?.remove();
+    });
+    const status = checkbox.disabled ? ' · Protected' : '';
+    const image = document.createElement('img');
+    image.className = 'shop-thumbnail';
+    image.alt = '';
+    image.width = image.height = 44;
+    let thumbnail = shopFishThumbnails.get(item.species);
+    if (!thumbnail) {
+      thumbnail = fishArt.iconDataUrl(item.species, species.medianKg);
+      shopFishThumbnails.set(item.species, thumbnail);
+    }
+    image.src = thumbnail;
+    label.append(checkbox, image, document.createTextNode(`${species.name} · ${item.weightKg.toFixed(2)} kg${status}`));
+    const favourite = wallet.favouriteCatchIds.includes(item.catchId);
+    const lock = document.createElement('button');
+    lock.type = 'button';
+    lock.textContent = favourite ? 'Unlock' : 'Favourite';
+    lock.setAttribute('aria-label', `${lock.textContent} ${species.name}, ${item.weightKg.toFixed(2)} kilograms`);
+    lock.addEventListener('click', () => network.setFavourite(item.catchId, !favourite));
+    row.append(label, lock);
+    shopContent.append(row);
+  }
+}
+
+const wardrobeSlotNames = { head: 'Headwear', body: 'Clothing', feet: 'Footwear', rodSkin: 'Rods', bobber: 'Bobbers', held: 'Held items', chair: 'Chairs' };
+
+function renderWardrobe(wallet: ShopPlayerData, owned: ShopItem[]): void {
+  const layout = document.createElement('div');
+  layout.className = 'wardrobe-layout';
+  const studio = document.createElement('div');
+  studio.className = 'wardrobe-studio';
+  const items = document.createElement('div');
+  items.className = 'wardrobe-items';
+  const selected = owned.find((item) => item.id === wardrobeSelection) ?? owned[0] ?? null;
+  if (!wardrobeCanvas) {
+    wardrobeCanvas = document.createElement('canvas');
+    wardrobeCanvas.width = 240;
+    wardrobeCanvas.height = 300;
+    wardrobeCanvas.setAttribute('role', 'img');
+    wardrobeCanvas.setAttribute('aria-label', 'Your 3D avatar preview');
+    try { wardrobePreview = new WardrobePreview(wardrobeCanvas); } catch { wardrobePreview = null; }
+  }
+  const model = wardrobePreview ? scene.wardrobeModel(selected) : null;
+  if (model && wardrobePreview) {
+    studio.append(wardrobeCanvas);
+    wardrobePreview.show(model);
+    const controls = document.createElement('div');
+    controls.className = 'shop-row-actions wardrobe-rotation';
+    for (const [label, angle] of [['Rotate left', -Math.PI / 6], ['Rotate right', Math.PI / 6]] as const) {
+      const rotate = document.createElement('button');
+      rotate.type = 'button';
+      rotate.setAttribute('aria-label', label);
+      rotate.textContent = angle < 0 ? '↶' : '↷';
+      rotate.addEventListener('click', () => wardrobePreview?.rotate(angle));
+      controls.append(rotate);
+    }
+    studio.append(controls);
+  } else studio.textContent = 'Avatar preview unavailable';
+  for (const slot of Object.keys(wardrobeSlotNames) as (keyof typeof wardrobeSlotNames)[]) {
+    const group = owned.filter((item) => item.slot === slot);
+    if (!group.length) continue;
+    const title = document.createElement('h3');
+    title.textContent = wardrobeSlotNames[slot];
+    const options = document.createElement('div');
+    options.className = 'wardrobe-options';
+    for (const item of group) {
+      const option = document.createElement('button');
+      option.type = 'button';
+      option.textContent = item.name;
+      option.setAttribute('aria-pressed', String(selected?.id === item.id));
+      option.addEventListener('click', () => {
+        wardrobeSelection = item.id;
+        renderShop();
+        shopContent.querySelector<HTMLButtonElement>('.wardrobe-options [aria-pressed="true"]')?.focus();
+      });
+      options.append(option);
+    }
+    items.append(title, options);
+  }
+  if (selected) {
+    const details = document.createElement('section');
+    details.className = 'wardrobe-details';
+    const name = document.createElement('h3');
+    name.textContent = selected.name;
+    const description = document.createElement('p');
+    description.textContent = [selected.collection, selected.rarity, selected.description].filter(Boolean).join(' · ');
+    if (selected.slot === 'transport') return;
+    const slot = selected.slot;
+    const equipped = wallet.equipped[slot] === selected.id;
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'wardrobe-apply';
+    apply.textContent = equipped ? 'Unequip' : 'Equip';
+    apply.addEventListener('click', () => {
+      apply.disabled = true;
+      network.equipShopItem(slot, equipped ? null : selected.id);
+    });
+    details.append(name);
+    if (description.textContent) details.append(description);
+    details.append(apply);
+    if (selected.slot === 'chair' && equipped) {
+      const chair = document.createElement('button');
+      chair.type = 'button';
+      chair.className = 'wardrobe-apply';
+      chair.textContent = roomPlayers.get(selfId)?.chairSeated ? 'Stand up' : 'Sit in chair';
+      chair.addEventListener('click', () => {
+        network.toggleShopChair();
+        closeShop();
+      });
+      details.append(chair);
+    }
+    items.append(details);
+  } else items.textContent = 'Items you buy at Pondside Shop will appear here.';
+  layout.append(studio, items);
+  shopContent.append(layout);
+}
+
+function renderTransport(wallet: ShopPlayerData, config: ShopConfig, garage: boolean): void {
+  const items = config.items.filter((item) => item.transport && (!garage || wallet.ownedItems.includes(item.id)));
+  const item = items.find((entry) => entry.id === selectedTransportId)
+    ?? items.find((entry) => entry.id === wallet.favouriteTransport) ?? items[0];
+  if (!item?.transport) {
+    shopContent.textContent = garage ? 'Buy a horse or motorcycle at Pondside Shop to see it here.' : 'No transportation is available.';
+    return;
+  }
+  const spec = item.transport;
+  const color = wallet.transportColors?.[item.id] ?? 0;
+  const layout = document.createElement('div');
+  layout.className = 'wardrobe-layout transport-layout';
+  const studio = document.createElement('div');
+  studio.className = 'wardrobe-studio';
+  if (!wardrobeCanvas) {
+    wardrobeCanvas = document.createElement('canvas');
+    wardrobeCanvas.setAttribute('role', 'img');
+    try { wardrobePreview = new WardrobePreview(wardrobeCanvas); } catch { wardrobePreview = null; }
+  }
+  const model = wardrobePreview ? scene.transportPreview(item, color) : null;
+  if (model && wardrobePreview) {
+    wardrobeCanvas.setAttribute('aria-label', `3D preview of ${item.name} with rider`);
+    studio.append(wardrobeCanvas);
+    wardrobePreview.show(model);
+    const rotation = document.createElement('div');
+    rotation.className = 'shop-row-actions wardrobe-rotation';
+    for (const [label, angle] of [['Rotate left', -Math.PI / 6], ['Rotate right', Math.PI / 6]] as const) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-label', label);
+      button.textContent = angle < 0 ? '↶' : '↷';
+      button.addEventListener('click', () => wardrobePreview?.rotate(angle));
+      rotation.append(button);
+    }
+    studio.append(rotation);
+  } else studio.textContent = '3D preview unavailable';
+
+  const details = document.createElement('div');
+  details.className = 'wardrobe-items';
+  const choices = document.createElement('div');
+  choices.className = 'wardrobe-options';
+  for (const entry of items) {
+    const option = document.createElement('button');
+    option.type = 'button';
+    option.textContent = entry.name;
+    option.setAttribute('aria-pressed', String(entry.id === item.id));
+    option.addEventListener('click', () => {
+      selectedTransportId = entry.id;
+      renderShop();
+      shopContent.querySelector<HTMLButtonElement>('.wardrobe-options [aria-pressed="true"]')?.focus();
+    });
+    choices.append(option);
+  }
+  const card = document.createElement('section');
+  card.className = 'wardrobe-details';
+  const title = document.createElement('h3');
+  title.textContent = item.name;
+  const stats = document.createElement('p');
+  stats.textContent = `${spec.model === 'horse' ? 'Horse' : 'Motorcycle'} · ${item.rarity ?? 'common'} · ${spec.speed}× walking speed at full boost`;
+  const description = document.createElement('p');
+  description.textContent = item.description ?? '';
+  card.append(title, stats, description);
+  const actions = document.createElement('div');
+  actions.className = 'shop-row-actions';
+  const action = (label: string, run: () => void, disabled = false) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'wardrobe-apply';
+    button.textContent = label;
+    button.disabled = disabled;
+    button.addEventListener('click', run);
+    actions.append(button);
+  };
+  if (garage) {
+    const controls = document.createElement('p');
+    controls.textContent = touchDeviceLayout ? 'Use the joystick to steer. Hold Boost while moving.' : 'WASD to steer, Shift to boost, Space to brake, E to mount or dismount.';
+    card.append(controls);
+    const colorLabel = document.createElement('label');
+    colorLabel.className = 'transport-colors';
+    colorLabel.textContent = 'Colour';
+    const select = document.createElement('select');
+    spec.colors.forEach((shade, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = `Colour ${index + 1} (${shade})`;
+      select.append(option);
+    });
+    select.value = String(color);
+    const ride = roomPlayers.get(selfId)?.transport;
+    select.disabled = Boolean(ride?.mounted);
+    select.addEventListener('change', () => network.customizeTransport(item.id, Number(select.value), false));
+    colorLabel.append(select);
+    card.append(colorLabel);
+    action(wallet.favouriteTransport === item.id ? 'Favourited' : 'Set favourite',
+      () => network.customizeTransport(item.id, color, true), Boolean(ride?.mounted) || wallet.favouriteTransport === item.id);
+    if (ride?.itemId === item.id) {
+      action(ride.mounted ? 'Dismount' : 'Mount', () => { network.transport(ride.mounted ? 'dismount' : 'mount'); closeShop(); });
+      action('Recall', () => network.transport('recall'), ride.mounted);
+    } else action('Summon', () => { network.transport('summon', item.id); closeShop(); }, Boolean(ride?.mounted));
+  } else {
+    const owned = wallet.ownedItems.includes(item.id);
+    const price = `${item.price.toLocaleString()} coins${item.scrap ? ` and ${item.scrap.toLocaleString()} scrap` : ''}`;
+    const prerequisite = config.items.find((entry) => entry.id === item.prerequisite);
+    if (prerequisite) {
+      const requirement = document.createElement('p');
+      requirement.textContent = `Requires ${prerequisite.name}.`;
+      card.append(requirement);
+    }
+    action(wallet.pinnedItem === item.id ? 'Unpin' : 'Pin goal', () => network.pinShopItem(wallet.pinnedItem === item.id ? null : item.id), owned);
+    action(owned ? 'Owned' : `Buy for ${price}`, () => {
+      if (window.confirm(`Buy ${item.name} for ${price}?`)) network.buyShopItem(item.id);
+    }, owned || wallet.coins < item.price || wallet.scrap < item.scrap
+      || Boolean(prerequisite && !wallet.ownedItems.includes(prerequisite.id)));
+  }
+  card.append(actions);
+  details.append(choices, card);
+  layout.append(studio, details);
+  shopContent.append(layout);
+}
+
+function renderShop(): void {
+  updateEconomyHud();
+  if (shopModal.classList.contains('hidden')) return;
+  shopSaleFooter.replaceChildren();
+  shopSaleFooter.classList.add('hidden');
+  const wallet = shopData;
+  const config = shopConfig;
+  if (!wallet || !config) {
+    shopContent.textContent = 'Loading the shop…';
+    return;
+  }
+  shopContent.replaceChildren();
+  if (shopTab === 'transport' || shopTab === 'garage') {
+    renderTransport(wallet, config, shopTab === 'garage');
+  } else if (shopTab === 'sell') {
+    const count = wallet.dailySold.count;
+    const header = document.createElement('p');
+    header.className = 'shop-daily';
+    const tiers = config.dailySell.tiers;
+    const tier = tiers.find((entry) => count < entry.through) ?? tiers.at(-1);
+    header.textContent = `${count} fish sold today${tier ? ` · Next sale pays ${tier.payFactor * 100}%` : ''}`;
+    shopContent.append(header);
+    for (const trophy of wallet.trophies.filter((entry) => entry.soldAt === null)) {
+      const row = document.createElement('div');
+      row.className = 'shop-row';
+      const name = document.createElement('strong');
+      name.textContent = 'Buaya Trophy';
+      const sell = document.createElement('button');
+      sell.type = 'button';
+      sell.textContent = `Sell for ${config.trophyValue.toLocaleString()} coins`;
+      sell.addEventListener('click', () => {
+        if (window.confirm(`Sell this Buaya Trophy for ${config.trophyValue.toLocaleString()} coins?`)) network.sellTrophy(trophy.encounterId);
+      });
+      row.append(name, sell);
+      shopContent.append(row);
+    }
+    renderCatchSale(wallet);
+  } else if (shopTab === 'shop') {
+    for (const item of config.items.filter((entry) => entry.slot !== 'transport')) {
+      const owned = wallet.ownedItems.includes(item.id);
+      const card = document.createElement('article');
+      card.className = 'shop-item';
+      const detail = document.createElement('div');
+      const name = document.createElement('strong');
+      name.textContent = item.name;
+      const price = document.createElement('span');
+      price.className = 'shop-daily';
+      price.textContent = `${item.price.toLocaleString()} coins${item.scrap ? ` · ${item.scrap} scrap` : ''}`;
+      detail.append(name, document.createElement('br'), price);
+      if (item.requiredFish) {
+        const requirement = document.createElement('span');
+        requirement.className = 'shop-lock';
+        requirement.textContent = `Requires ${item.requiredFish.count} spare ${speciesConfig(item.requiredFish.species).name}`;
+        detail.append(document.createElement('br'), requirement);
+      }
+      const prerequisite = config.items.find((entry) => entry.id === item.prerequisite);
+      const lacksPrerequisite = Boolean(prerequisite && !wallet.ownedItems.includes(prerequisite.id));
+      if (prerequisite && lacksPrerequisite) {
+        const requirement = document.createElement('span');
+        requirement.className = 'shop-lock';
+        requirement.textContent = `Requires ${prerequisite.name}`;
+        detail.append(document.createElement('br'), requirement);
+      }
+      if (item.requiresBuayaTrophy && !wallet.trophies.length) {
+        const requirement = document.createElement('span');
+        requirement.className = 'shop-lock';
+        requirement.textContent = 'Unlocks after earning a Buaya Trophy';
+        detail.append(document.createElement('br'), requirement);
+      }
+      const controls = document.createElement('div');
+      controls.className = 'shop-row-actions';
+      const pin = document.createElement('button');
+      pin.type = 'button';
+      pin.textContent = wallet.pinnedItem === item.id ? 'Unpin' : 'Pin goal';
+      pin.addEventListener('click', () => network.pinShopItem(wallet.pinnedItem === item.id ? null : item.id));
+      if (!owned) {
+        controls.append(pin);
+        const buy = document.createElement('button');
+        buy.type = 'button';
+        buy.textContent = 'Buy';
+        buy.disabled = wallet.coins < item.price || wallet.scrap < item.scrap || lacksPrerequisite || Boolean(item.requiresBuayaTrophy && !wallet.trophies.length);
+        buy.addEventListener('click', () => {
+          if (window.confirm(`Buy ${item.name} for ${price.textContent}?`)) network.buyShopItem(item.id);
+        });
+        controls.append(buy);
+      } else {
+        const ownedText = document.createElement('span');
+        ownedText.className = 'shop-lock';
+        ownedText.textContent = 'Owned';
+        controls.append(ownedText);
+      }
+      const product = document.createElement('div');
+      product.className = 'shop-product';
+      const thumbnail = shopThumbnail(item.id);
+      if (thumbnail) {
+        const image = document.createElement('img');
+        image.className = 'shop-thumbnail';
+        image.alt = '';
+        image.width = image.height = 56;
+        image.src = thumbnail;
+        product.append(image);
+      }
+      product.append(detail);
+      card.append(product, controls);
+      shopContent.append(card);
+    }
+  } else if (shopTab === 'wardrobe') {
+    renderWardrobe(wallet, config.items.filter((item) => item.slot !== 'transport' && wallet.ownedItems.includes(item.id)));
+  } else {
+    if (!wallet.transactions.length) shopContent.textContent = 'Your sales, purchases, and rewards will appear here.';
+    for (const transaction of [...wallet.transactions].reverse()) {
+      const row = document.createElement('div');
+      row.className = 'shop-row';
+      const name = config.items.find((item) => item.id === transaction.itemId)?.name
+        ?? FISH_CONFIG.species.find((species) => species.id === transaction.itemId)?.name
+        ?? (transaction.itemId === 'mixed-catches' ? 'Mixed catches' : 'Buaya Trophy');
+      const label = document.createElement('strong');
+      label.textContent = `${name} × ${transaction.quantity}`;
+      const amount = document.createElement('span');
+      const currencies = [transaction.coins && `${transaction.coins > 0 ? '+' : ''}${transaction.coins} coins`, transaction.scrap && `${transaction.scrap > 0 ? '+' : ''}${transaction.scrap} scrap`].filter(Boolean);
+      amount.textContent = currencies.join(' · ') || 'Reward earned';
+      const time = document.createElement('time');
+      time.className = 'shop-daily';
+      time.dateTime = new Date(transaction.at).toISOString();
+      time.textContent = new Date(transaction.at).toLocaleString();
+      row.append(label, amount, time);
+      shopContent.append(row);
+    }
+  }
+  updateEconomyHud();
 }
 
 function holdFish(catchId: string): void {
@@ -1993,6 +2649,14 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       portalPromptDismissedUntilExit = false;
       applyWeather(message.weather, false);
       selfId = message.selfId;
+      shopData = message.shop ?? null;
+      shopConfig = message.shopConfig ?? null;
+      scene.setTransportCatalog(shopConfig?.items ?? []);
+      if (shopConfig) {
+        scene.setShopPosition(shopConfig.stall.x, shopConfig.stall.z);
+        minimap.setShopPosition(shopConfig.stall.x, shopConfig.stall.z);
+      }
+      updateEconomyHud();
       voiceResumeToken = message.resumeToken;
       theater.setSession(selfId, message.room, message.resumeToken);
       theater.setOccluded(false);
@@ -2065,14 +2729,22 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       formError.textContent = '';
       const resumeKey = `mengai:resume:${encodeURIComponent(message.room)}:${encodeURIComponent(name.toLocaleLowerCase())}`;
       if (message.resumeToken) localStorage.setItem(resumeKey, message.resumeToken);
+      currentSaveKey = message.ownerKey ?? null;
+      if (currentSaveKey) localStorage.setItem(resumeKey.replace('mengai:resume:', 'mengai:owner:'), currentSaveKey);
+      document.querySelector<HTMLInputElement>('#save-key')!.value = '';
     },
     state: (players, serverTime) => {
       observeServerTime(serverTime);
+      const oldRide = roomPlayers.get(selfId)?.transport;
       syncRoomPlayerRoster(players);
       bowlingMode.setRoomPlayers(players);
       for (const player of players) scene.upsert(player, serverTime);
       paintingController.syncRemotePaintings(players);
       const me = players.find((player) => player.id === selfId);
+      const ride = me?.transport;
+      if (oldRide?.itemId !== ride?.itemId || oldRide?.mounted !== ride?.mounted) {
+        if (shopTab === 'garage') renderShop();
+      }
       if (me) updateChickenScore(me.chickenScore);
       updateCount();
     },
@@ -2138,6 +2810,67 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     fastestSlayer: updateFastestSlayer,
     inventorySync: syncInventory,
     inventoryAdd: addInventoryItem,
+    shopState: (message) => {
+      shopData = message.shop;
+      shopConfig = message.config;
+      scene.setTransportCatalog(shopConfig.items);
+      scene.setShopPosition(shopConfig.stall.x, shopConfig.stall.z);
+      minimap.setShopPosition(shopConfig.stall.x, shopConfig.stall.z);
+      inventoryItems = message.items ?? inventoryItems;
+      renderShop();
+    },
+    shopSale: (message) => {
+      selectedForSale.clear();
+      pendingSaleQuote = null;
+      requestedSaleIds = [];
+      shopData = message.shop;
+      inventoryItems = message.items ?? inventoryItems;
+      renderShop();
+      renderBackpack();
+      setShopStatus(`${message.result.soldCount} ${message.result.soldCount === 1 ? 'catch sold' : 'catches sold'}.`);
+      showCoinFloat(message.result.gained ?? 0);
+    },
+    shopPurchase: (message) => {
+      const spent = (shopData?.coins ?? message.shop.coins) - message.shop.coins;
+      shopData = message.shop;
+      inventoryItems = message.items ?? inventoryItems;
+      renderShop();
+      renderBackpack();
+      showCoinFloat(-spent);
+      setShopStatus('Purchase complete. Equip it in Wardrobe.');
+    },
+    shopEquip: (shop) => {
+      const restoreFocus = document.activeElement?.classList.contains('wardrobe-apply');
+      shopData = shop;
+      pendingSaleQuote = null;
+      renderShop();
+      renderBackpack();
+      if (restoreFocus) shopContent.querySelector<HTMLButtonElement>('.wardrobe-apply')?.focus();
+    },
+    shopChair: (message) => { shopData = message.shop; renderShop(); },
+    shopError: (message) => {
+      pendingSaleQuote = null;
+      renderShop();
+      if (shopModal.classList.contains('hidden')) showToast(message);
+      else setShopStatus(message);
+    },
+    saleQuote: (quote) => {
+      if (quote.catchIds.length !== requestedSaleIds.length || !quote.catchIds.every((id, index) => id === requestedSaleIds[index])) return;
+      pendingSaleQuote = quote;
+      renderShop();
+      shopSaleFooter.querySelector('button')?.focus();
+    },
+    trophyUpdate: (shop, gained) => {
+      shopData = shop;
+      renderShop();
+      renderBackpack();
+      if (gained === null) showToast('Buaya Trophy added to your Backpack.');
+      else showCoinFloat(gained);
+    },
+    equipmentChanged: (playerId, equipped, chairSeated) => {
+      const player = roomPlayers.get(playerId);
+      if (player) { player.equipped = equipped; player.chairSeated = chairSeated; scene.upsert(player); }
+    },
     inventoryRemove: (catchId) => {
       inventoryItems = inventoryItems.filter((item) => item.catchId !== catchId);
       if (pendingReleaseId === catchId) pendingReleaseId = null;
@@ -2284,7 +3017,9 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
   paintingController.setNetwork(network);
   paintingController.setSaveHandler((title, imageData) => network.savePainting(currentRoom, voiceResumeToken, title, imageData));
   const resumeKey = `mengai:resume:${encodeURIComponent(room)}:${encodeURIComponent(name.toLocaleLowerCase())}`;
-  network.connect(room, name, localStorage.getItem(resumeKey) ?? undefined);
+  const inputKey = document.querySelector<HTMLInputElement>('#save-key')!.value.trim();
+  const ownerKey = inputKey || localStorage.getItem(resumeKey.replace('mengai:resume:', 'mengai:owner:')) || undefined;
+  network.connect(room, name, localStorage.getItem(resumeKey) ?? undefined, ownerKey);
 }
 
 form.addEventListener('submit', (event) => {
@@ -2462,6 +3197,24 @@ document.addEventListener('pointerlockerror', () => showToast('Mouse look could 
 
 const keyNames: Record<string, string> = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', ' ': 'space' };
 window.addEventListener('keydown', (event) => {
+  if (!shopModal.classList.contains('hidden')) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeShop();
+    } else if (event.key === 'Tab') {
+      const controls = [...shopModal.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')].filter((control) => control.tabIndex >= 0 && control.getClientRects().length);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+    return;
+  }
   if (!whatsNew.classList.contains('hidden')) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -2544,6 +3297,13 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = keyNames[event.key] ?? event.key.toLowerCase();
+  if (key === 'b' && joined && !event.repeat) { event.preventDefault(); openGarage(); return; }
+  if (key === 'e' && !event.repeat && transportContextAction()) { event.preventDefault(); return; }
+  if (roomPlayers.get(selfId)?.transport?.mounted && (key === 'space' || key === 'shift')) {
+    event.preventDefault();
+    keys.add(key);
+    return;
+  }
   if (paintingController.isActive()) {
     if (key === 'g' || key === 'escape') {
       event.preventDefault();
@@ -2586,6 +3346,11 @@ window.addEventListener('keydown', (event) => {
   if (key === 'j' && joined && !event.repeat && isNearJukebox()) {
     event.preventDefault();
     openJukebox();
+    return;
+  }
+  if (key === 'e' && joined && !event.repeat && isNearShop()) {
+    event.preventDefault();
+    openShop();
     return;
   }
   if (key === 't' && joined && !event.repeat && theater.isNearby) {
@@ -2825,7 +3590,14 @@ function animate(now: number): void {
       lastArenaMoveAt = now;
     }
   }
-  if (joined && !paintingController.isActive() && !arenaMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {
+  if (joined && roomPlayers.get(selfId)?.transport?.mounted) {
+    if (now - lastTransportInputAt >= 50) {
+      const blocked = !shopModal.classList.contains('hidden') || isPageHidden;
+      network.transportInput(blocked ? 0 : input.forward, blocked ? 0 : input.turn,
+        !blocked && (keys.has('shift') || input.isHeld('secondary')), blocked || keys.has('space'));
+      lastTransportInputAt = now;
+    }
+  } else if (joined && !paintingController.isActive() && !arenaMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {
     const forward = input.forward;
     const stickTurn = input.turn;
     let turn = stickTurn;
@@ -2839,6 +3611,11 @@ function animate(now: number): void {
     const next = stepMovement({ x: position.x, z: position.z, rotY: scene.localFacing() }, forward, turn, delta);
     scene.setLocalMotion(next.x, next.z, next.rotY);
   }
+  const mounted = roomPlayers.get(selfId)?.transport?.mounted === true;
+  const showTransportPrompt = joined && !arenaMode && !inBowling && !touchUiActive && !reelGame
+    && !paintingController.isActive() && shopModal.classList.contains('hidden') && (mounted || nearOwnTransport());
+  transportPrompt.classList.toggle('hidden', !showTransportPrompt);
+  transportPromptLabel.textContent = mounted ? 'Dismount' : 'Mount';
   if (joined && !arenaMode && !inBowling && now - lastMinimapRenderAt >= 66) {
     lastMinimapRenderAt = now;
     minimap.render(now, scene.mapPlayers());
@@ -2883,6 +3660,7 @@ function animate(now: number): void {
       photoboothEnter.disabled = !nearPhotobooth;
       const nearJukebox = !isPhotoboothMode && !jukebox.isOpen && isNearJukebox();
       jukeboxPrompt.classList.toggle('hidden', !nearJukebox);
+      shopPrompt.classList.toggle('hidden', !isNearShop() || !shopModal.classList.contains('hidden'));
       const position = scene.getPosition();
       jukebox.setDistance(Math.hypot(position.x - WORLD_CONFIG.jukebox.x, position.z - WORLD_CONFIG.jukebox.z));
       syncMusicDuck();

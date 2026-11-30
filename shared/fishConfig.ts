@@ -152,8 +152,8 @@ export const FISH_CONFIG = {
     { id: 'buntal', name: 'Ikan Buntal', rarity: 'uncommon', rarityColor: '#d68a4c', medianKg: 0.6, sigma: 0.4, minKg: 0.15, maxKg: 4, baseWeight: 14, depthGroup: 'neutral', lengthK: 32, kind: 'fish' },
     { id: 'pari', name: 'Ikan Pari', rarity: 'rare', rarityColor: '#7f8b6d', medianKg: 5, sigma: 0.55, minKg: 1, maxKg: 32, baseWeight: 7, depthGroup: 'rare', lengthK: 70, kind: 'fish' },
     { id: 'kasut-lama', name: 'Kasut Lama', rarity: 'common', rarityColor: '#8b6c4a', medianKg: 0.5, sigma: 0.35, minKg: 0.2, maxKg: 0.8, baseWeight: 10, depthGroup: 'neutral', lengthK: 1, kind: 'junk' },
-    { id: 'ikan-bulan', name: 'Ikan Bulan', rarity: 'epic', rarityColor: '#8ea8b8', medianKg: 110, sigma: 0.34, minKg: 80, maxKg: 250, baseWeight: 1.55, depthGroup: 'rare', lengthK: 85 },
-    { id: 'ikan-naga', name: 'Ikan Naga', rarity: 'legendary', rarityColor: '#daa34b', medianKg: 35, sigma: 0.38, minKg: 20, maxKg: 60, baseWeight: 0.4, depthGroup: 'rare', lengthK: 130 },
+    { id: 'ikan-bulan', name: 'Ikan Bulan', rarity: 'epic', rarityColor: '#8ea8b8', medianKg: 110, sigma: 0.34, minKg: 80, maxKg: 250, baseWeight: 1.55, depthGroup: 'rare', lengthK: 85, kind: 'fish' },
+    { id: 'ikan-naga', name: 'Ikan Naga', rarity: 'legendary', rarityColor: '#daa34b', medianKg: 35, sigma: 0.38, minKg: 20, maxKg: 60, baseWeight: 0.4, depthGroup: 'rare', lengthK: 130, kind: 'fish' },
   ],
 } as const;
 

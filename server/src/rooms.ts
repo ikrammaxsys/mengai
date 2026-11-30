@@ -4,6 +4,7 @@ import { FISH_CONFIG } from '../../shared/fishConfig.js';
 import { createWeatherSnapshot } from '../../shared/weatherConfig.js';
 import { createChickenFlock } from './chickens.js';
 import { WORLD_CONFIG } from '../../shared/worldConfig.js';
+import { defaultShopData } from './shop.js';
 
 const COLORS = ['#f07853', '#5c9ee8', '#e6b84b', '#a978d1', '#4cb89b', '#e37eae', '#7eb653', '#e08a43'];
 export const RESUME_GRACE_MS = 20_000;
@@ -116,6 +117,8 @@ export class Rooms {
       holdingPainting: null,
       resumeHoldingCatchId: null,
       resumeHoldingPaintingId: null,
+      shop: defaultShopData(),
+      chairSeated: false,
       socket,
     };
     if (room.fastestSlayer && room.fastestSlayer.name.toLocaleLowerCase() === normalized) {
@@ -186,7 +189,7 @@ export class Rooms {
   }
 
   snapshot(room: Room, includeHoldingFish = true, includeSpeaking = true, includeHoldingPainting = includeHoldingFish): PlayerSnapshot[] {
-    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && player.islandOwnerName === null)    .map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking }) => ({
+    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && player.islandOwnerName === null).map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking, shop, chairSeated }) => ({
       id, name, color, x, z, facing, fishing, cast, carryingStoneId,
       inPhotobooth,
       painting,
@@ -201,6 +204,9 @@ export class Rooms {
       ...(includeSpeaking ? { speaking } : {}),
       ...(includeHoldingFish ? { holdingFish } : {}),
       ...(includeHoldingPainting ? { holdingPainting } : {}),
+      equipped: shop.equipped,
+      chairSeated,
+      transport: room.players.get(id)?.transport ?? null,
       moving,
     }));
   }
@@ -209,8 +215,8 @@ export class Rooms {
     const ownerKey = ownerName.trim().toLocaleLowerCase();
     return [...room.players.values()]
       .filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && player.islandOwnerName === ownerKey)
-      .map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, chickenScore, crocodilesSlain, hasPet }) => ({
-        id, name, color, x, z, facing, fishing, cast, carryingStoneId, inPhotobooth, painting, seatedSeatId, chickenScore, crocodilesSlain, hasPet,
+      .map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, chickenScore, crocodilesSlain, hasPet, shop, chairSeated }) => ({
+        id, name, color, x, z, facing, fishing, cast, carryingStoneId, inPhotobooth, painting, seatedSeatId, chickenScore, crocodilesSlain, hasPet, equipped: shop.equipped, chairSeated,
         ...(includeHoldingFish ? { holdingFish } : {}),
         ...(includeHoldingPainting ? { holdingPainting } : {}),
         moving,

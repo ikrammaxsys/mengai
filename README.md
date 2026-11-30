@@ -70,6 +70,8 @@ World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interactio
 
 ## Play
 
+- Open **Transport** at Pondside Shop to buy a horse or motorcycle. Open **Garage** from the HUD or press **B** to customise or summon your ride. See [Transportation](docs/TRANSPORTATION.md) for controls and configuration.
+
 - Hold **W/S** (or Up/Down) to move forward/backward relative to your character. Hold **A/D** (or Left/Right) to continuously turn; the third-person camera follows behind your facing direction.
 - The island is now larger, with the playable boundary extended outward and more low-poly scenery and chickens across the expanded ground.
 - A cozy campfire clearing with a stone fire ring and log benches sits on the outer island. Press **C** or choose **Cook** on a Backpack fish while near the fire; it cooks for nine seconds, then active players within eight units receive a “Yummy!” bubble. Cooking consumes the Backpack fish but keeps its catch and leaderboard record.
@@ -77,7 +79,7 @@ World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interactio
 - When the bobber bites, press **Space** within 1.5 seconds to start the gentle reel challenge. Hold Space to lift the marker and release to let it sink; keep it in the green until the meter fills. Losing the meter releases the fish without affecting pity.
 - Test reel difficulty with `?reelDifficulty=0` (easiest) or `?reelDifficulty=1` (hardest). Quick reaction to the bite still improves rare-fish odds.
 - Catches use five procedural low-poly species, log-normal weights, depth-based odds, a variety modifier, and bad-luck protection. Each room shows the top ten catches and each player’s personal best.
-- Catch records and room leaderboards persist in `server/data/pond-data.json`. Every catch is retained in history; releasing a fish removes it from the active Backpack but not from the catch history or leaderboard. Set `GAME_DATA_FILE` to use another JSON path. Without accounts, persisted player data is keyed by room and case-insensitive player name.
+- Catch records and room leaderboards persist in `server/data/pond-data.json`. Releasing or selling a fish removes it from the Backpack and retains its historical record. Set `GAME_DATA_FILE` to use another JSON path. Save keys authenticate returning players. See [Pondside Shop and save keys](docs/ECONOMY.md) for shop settings, protocol and migration.
 - Press **Enter** anywhere in the game to open and focus the room chat; press Enter again to send. Messages also appear briefly above the sender and stay in the right-side chat log (up to 240 characters per message).
 - Your room, player count, and connection status are shown at the top of the screen.
 - Movement is predicted locally for immediate controls. Position snapshots are buffered and interpolated for other players, while the server validates movement and sends corrections for invalid transforms.

@@ -659,6 +659,114 @@
           "weightKg": 0.17,
           "rarity": "common",
           "timestamp": 1793881598426
+        },
+        {
+          "id": "5b6cd253-8367-463a-a8e3-b6a1d876480e",
+          "playerId": "756100d9-a249-43b8-b733-b195c47f48a3",
+          "playerName": "pakmat western",
+          "species": "bluegill",
+          "weightKg": 0.32,
+          "rarity": "common",
+          "timestamp": 1796025302561
+        },
+        {
+          "id": "9b7691a3-622e-44b3-a784-94dcc25ed0b2",
+          "playerId": "756100d9-a249-43b8-b733-b195c47f48a3",
+          "playerName": "pakmat western",
+          "species": "buntal",
+          "weightKg": 0.82,
+          "rarity": "uncommon",
+          "timestamp": 1796025341648
+        },
+        {
+          "id": "d9b89e41-a603-4aba-a7f0-cb3060c4032d",
+          "playerId": "756100d9-a249-43b8-b733-b195c47f48a3",
+          "playerName": "pakmat western",
+          "species": "bluegill",
+          "weightKg": 0.14,
+          "rarity": "common",
+          "timestamp": 1796025356164
+        },
+        {
+          "id": "1ba165d4-c0cb-4b9b-b3f6-62f9907d67bc",
+          "playerId": "756100d9-a249-43b8-b733-b195c47f48a3",
+          "playerName": "pakmat western",
+          "species": "common-carp",
+          "weightKg": 2.13,
+          "rarity": "epic",
+          "timestamp": 1796025371530
+        },
+        {
+          "id": "e8c5a591-ec8b-4b84-af75-77f8d1107e01",
+          "playerId": "a448de6d-8024-4b9e-b1ff-d9b2ff802e39",
+          "playerName": "3",
+          "species": "largemouth-bass",
+          "weightKg": 2.31,
+          "rarity": "rare",
+          "timestamp": 1796025445004
+        },
+        {
+          "id": "eea09730-32ee-43cc-ba6a-d31f43fdc2ca",
+          "playerId": "a448de6d-8024-4b9e-b1ff-d9b2ff802e39",
+          "playerName": "3",
+          "species": "rainbow-trout",
+          "weightKg": 0.79,
+          "rarity": "uncommon",
+          "timestamp": 1796025508339
+        },
+        {
+          "id": "4026313f-850d-4a20-a6f9-655e9573f9b3",
+          "playerId": "a448de6d-8024-4b9e-b1ff-d9b2ff802e39",
+          "playerName": "3",
+          "species": "common-carp",
+          "weightKg": 3.2,
+          "rarity": "epic",
+          "timestamp": 1796025524393
+        },
+        {
+          "id": "128b33c3-737b-416a-a5db-ebedc8215435",
+          "playerId": "f9734897-77c6-4fcf-9d64-7150f168eaff",
+          "playerName": "3",
+          "species": "bluegill",
+          "weightKg": 0.11,
+          "rarity": "common",
+          "timestamp": 1796025673950
+        },
+        {
+          "id": "aab22159-5496-4ce4-929e-bfa399b915d8",
+          "playerId": "f9734897-77c6-4fcf-9d64-7150f168eaff",
+          "playerName": "3",
+          "species": "rainbow-trout",
+          "weightKg": 0.65,
+          "rarity": "uncommon",
+          "timestamp": 1796025736487
+        },
+        {
+          "id": "08f4f9e0-b1d2-4fac-90fe-a3af9df9639d",
+          "playerId": "e4bf69d6-0b5c-486e-a9cf-53d1db105f8b",
+          "playerName": "3",
+          "species": "ikan-bulan",
+          "weightKg": 104.05,
+          "rarity": "epic",
+          "timestamp": 1796026443931
+        },
+        {
+          "id": "4ef225e2-8721-4356-a6f2-8d1cad49a8fd",
+          "playerId": "e4bf69d6-0b5c-486e-a9cf-53d1db105f8b",
+          "playerName": "3",
+          "species": "bluegill",
+          "weightKg": 0.18,
+          "rarity": "common",
+          "timestamp": 1796026456963
+        },
+        {
+          "id": "6d289848-183c-4627-b712-14e932ccd9f8",
+          "playerId": "0c1a0a25-4a2c-4517-a4b9-1dbbe06721c3",
+          "playerName": "3",
+          "species": "bluegill",
+          "weightKg": 0.19,
+          "rarity": "common",
+          "timestamp": 1796029023877
         }
       ],
       "players": {
@@ -716,8 +824,8 @@
           ],
           "crocodilesSlain": 1,
           "shop": {
-            "coins": 500000,
-            "scrap": 25,
+            "coins": 999999999,
+            "scrap": 999999999,
             "ownedItems": [
               "straw-hat",
               "fishing-vest",
@@ -743,7 +851,12 @@
               "count": 27
             },
             "pinnedItem": null,
-            "firstPurchase": true
+            "firstPurchase": true,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
           }
         },
         "2": {
@@ -800,8 +913,8 @@
           ],
           "crocodilesSlain": 1,
           "shop": {
-            "coins": 500000,
-            "scrap": 25,
+            "coins": 999999999,
+            "scrap": 999999999,
             "ownedItems": [
               "straw-hat",
               "bamboo-rod"
@@ -820,7 +933,268 @@
               "count": 0
             },
             "pinnedItem": null,
-            "firstPurchase": true
+            "firstPurchase": true,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          }
+        },
+        "3": {
+          "inventory": [
+            {
+              "catchId": "48abfb2b-709f-4c67-93cf-d551355e1bfd",
+              "species": "kasut-lama",
+              "rarity": "common",
+              "weightKg": 0.74,
+              "caughtAt": 1796026065953,
+              "kind": "junk"
+            },
+            {
+              "catchId": "08f4f9e0-b1d2-4fac-90fe-a3af9df9639d",
+              "species": "ikan-bulan",
+              "rarity": "epic",
+              "weightKg": 104.05,
+              "caughtAt": 1796026443931
+            },
+            {
+              "catchId": "4ef225e2-8721-4356-a6f2-8d1cad49a8fd",
+              "species": "bluegill",
+              "rarity": "common",
+              "weightKg": 0.18,
+              "caughtAt": 1796026456963
+            },
+            {
+              "catchId": "6d289848-183c-4627-b712-14e932ccd9f8",
+              "species": "bluegill",
+              "rarity": "common",
+              "weightKg": 0.19,
+              "caughtAt": 1796029023877
+            }
+          ],
+          "ownerKeyHash": "e8630eb1428c794ed6214ac679b29b907ab729acc0c5b932bfc8ef226360615f",
+          "shop": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [
+              "fishing-vest",
+              "straw-hat",
+              "coral-beanie",
+              "fiberglass-rod",
+              "gold-bobber",
+              "umbrella",
+              "fishing-chair",
+              "tide-bucket-hat",
+              "kapchai",
+              "classic-scooter",
+              "white-horse"
+            ],
+            "equipped": {
+              "head": "straw-hat",
+              "body": "fishing-vest",
+              "feet": null,
+              "rodSkin": "fiberglass-rod",
+              "bobber": "gold-bobber",
+              "held": "umbrella",
+              "chair": "fishing-chair"
+            },
+            "dailySold": {
+              "date": "2026-11-30",
+              "count": 5
+            },
+            "pinnedItem": null,
+            "firstPurchase": true,
+            "transactions": [
+              {
+                "id": "b4fc2821-fbeb-409a-b0cb-7d38b1be6566",
+                "type": "fish-sale",
+                "itemId": "largemouth-bass",
+                "quantity": 1,
+                "coins": 31,
+                "scrap": 0,
+                "balance": {
+                  "coins": 31,
+                  "scrap": 0
+                },
+                "at": 1796025684540
+              },
+              {
+                "id": "60cbb960-acc5-46d1-999a-8f5c8d6d3897",
+                "type": "fish-sale",
+                "itemId": "mixed-catches",
+                "quantity": 3,
+                "coins": 62,
+                "scrap": 0,
+                "balance": {
+                  "coins": 93,
+                  "scrap": 0
+                },
+                "at": 1796025708406
+              },
+              {
+                "id": "3a57b8ca-4030-4df0-876f-c1ac9f69a0e4",
+                "type": "fish-sale",
+                "itemId": "rainbow-trout",
+                "quantity": 1,
+                "coins": 16,
+                "scrap": 0,
+                "balance": {
+                  "coins": 109,
+                  "scrap": 0
+                },
+                "at": 1796025742337
+              },
+              {
+                "id": "5c0ad9b9-8479-42f5-882c-97ef62c9269e",
+                "type": "purchase",
+                "itemId": "fishing-vest",
+                "quantity": 1,
+                "coins": -100,
+                "scrap": 0,
+                "balance": {
+                  "coins": 9,
+                  "scrap": 0
+                },
+                "at": 1796025748911
+              },
+              {
+                "id": "547db770-c532-42ee-b89a-3a6afa747954",
+                "type": "purchase",
+                "itemId": "straw-hat",
+                "quantity": 1,
+                "coins": -60,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999939,
+                  "scrap": 0
+                },
+                "at": 1796025853656
+              },
+              {
+                "id": "42a17c41-df40-4e79-b1f0-aadbc43d3d3c",
+                "type": "purchase",
+                "itemId": "coral-beanie",
+                "quantity": 1,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 0
+                },
+                "at": 1796025868432
+              },
+              {
+                "id": "ff9d7cf8-2c0e-4d96-8e91-e7ba145ec805",
+                "type": "purchase",
+                "itemId": "fiberglass-rod",
+                "quantity": 1,
+                "coins": -140,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999859,
+                  "scrap": 999999999
+                },
+                "at": 1796025975162
+              },
+              {
+                "id": "2d3bfe4f-d76b-424b-a8b8-6962109e9e20",
+                "type": "purchase",
+                "itemId": "gold-bobber",
+                "quantity": 1,
+                "coins": -90,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999909,
+                  "scrap": 999999999
+                },
+                "at": 1796025977282
+              },
+              {
+                "id": "1a3897dd-862e-4ccd-ad24-b0cdf680eda6",
+                "type": "purchase",
+                "itemId": "umbrella",
+                "quantity": 1,
+                "coins": -120,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999879,
+                  "scrap": 999999999
+                },
+                "at": 1796025981731
+              },
+              {
+                "id": "d776bf24-4bb5-4d44-a3f5-bda653ed41f8",
+                "type": "purchase",
+                "itemId": "fishing-chair",
+                "quantity": 1,
+                "coins": -180,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999819,
+                  "scrap": 999999999
+                },
+                "at": 1796025983321
+              },
+              {
+                "id": "062f41b1-07b2-4c4a-b5e4-c1ad65c2eb6e",
+                "type": "purchase",
+                "itemId": "tide-bucket-hat",
+                "quantity": 1,
+                "coins": -110,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999889,
+                  "scrap": 999999999
+                },
+                "at": 1796025984933
+              },
+              {
+                "id": "f6348716-3fc1-401a-ac1e-6486d0990658",
+                "type": "purchase",
+                "itemId": "kapchai",
+                "quantity": 1,
+                "coins": -6000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999993999,
+                  "scrap": 999999999
+                },
+                "at": 1796028272887
+              },
+              {
+                "id": "ba5ca410-6c68-43b1-a478-ce202ba1eaf5",
+                "type": "purchase",
+                "itemId": "classic-scooter",
+                "quantity": 1,
+                "coins": -4000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999995999,
+                  "scrap": 999999999
+                },
+                "at": 1796028275830
+              },
+              {
+                "id": "9268feab-d4f0-4939-a08c-2c879f76ab87",
+                "type": "purchase",
+                "itemId": "white-horse",
+                "quantity": 1,
+                "coins": -5000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999994999,
+                  "scrap": 999999999
+                },
+                "at": 1796028279229
+              }
+            ],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {
+              "white-horse": 0
+            },
+            "favouriteTransport": "white-horse"
           }
         },
         "core api": {
@@ -862,8 +1236,8 @@
             }
           ],
           "shop": {
-            "coins": 500000,
-            "scrap": 25,
+            "coins": 999999999,
+            "scrap": 999999999,
             "ownedItems": [],
             "equipped": {
               "head": null,
@@ -879,7 +1253,12 @@
               "count": 0
             },
             "pinnedItem": null,
-            "firstPurchase": false
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
           }
         },
         "ayam": {
@@ -963,8 +1342,8 @@
             }
           ],
           "shop": {
-            "coins": 500000,
-            "scrap": 25,
+            "coins": 999999999,
+            "scrap": 999999999,
             "ownedItems": [],
             "equipped": {
               "head": null,
@@ -980,14 +1359,19 @@
               "count": 0
             },
             "pinnedItem": null,
-            "firstPurchase": false
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
           }
         },
         "core api2": {
           "inventory": [],
           "shop": {
-            "coins": 500000,
-            "scrap": 25,
+            "coins": 999999999,
+            "scrap": 999999999,
             "ownedItems": [],
             "equipped": {
               "head": null,
@@ -1003,7 +1387,12 @@
               "count": 0
             },
             "pinnedItem": null,
-            "firstPurchase": false
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
           }
         },
         "test": {
@@ -1031,8 +1420,8 @@
             }
           ],
           "shop": {
-            "coins": 500000,
-            "scrap": 25,
+            "coins": 999999999,
+            "scrap": 999999999,
             "ownedItems": [],
             "equipped": {
               "head": null,
@@ -1048,7 +1437,70 @@
               "count": 0
             },
             "pinnedItem": null,
-            "firstPurchase": false
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          }
+        },
+        "pakmat western": {
+          "inventory": [
+            {
+              "catchId": "5b6cd253-8367-463a-a8e3-b6a1d876480e",
+              "species": "bluegill",
+              "rarity": "common",
+              "weightKg": 0.32,
+              "caughtAt": 1796025302561
+            },
+            {
+              "catchId": "9b7691a3-622e-44b3-a784-94dcc25ed0b2",
+              "species": "buntal",
+              "rarity": "uncommon",
+              "weightKg": 0.82,
+              "caughtAt": 1796025341648
+            },
+            {
+              "catchId": "d9b89e41-a603-4aba-a7f0-cb3060c4032d",
+              "species": "bluegill",
+              "rarity": "common",
+              "weightKg": 0.14,
+              "caughtAt": 1796025356164
+            },
+            {
+              "catchId": "1ba165d4-c0cb-4b9b-b3f6-62f9907d67bc",
+              "species": "common-carp",
+              "rarity": "epic",
+              "weightKg": 2.13,
+              "caughtAt": 1796025371530
+            }
+          ],
+          "ownerKeyHash": "86b8337ccf4343138bc810268aff3647c1ab543941efa0fbe7a3e13139b38f43",
+          "shop": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-11-30",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
           }
         }
       },

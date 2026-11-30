@@ -24,6 +24,11 @@
           <input id="room" name="room" maxlength="24" autocomplete="off" placeholder="e.g. 42" required />
           <label for="name">Your name</label>
           <input id="name" name="name" maxlength="16" autocomplete="nickname" placeholder="What should we call you?" required />
+          <details class="save-key-restore">
+            <summary>Restore a save</summary>
+            <label for="save-key">Save key</label>
+            <input id="save-key" type="password" maxlength="43" autocomplete="off" spellcheck="false" />
+          </details>
           <p id="form-error" class="error" aria-live="polite"></p>
           <button id="join-button" type="submit">Join the pond <span aria-hidden="true">→</span></button>
         </form>
@@ -32,10 +37,11 @@
           <div id="room-list" class="room-list" aria-live="polite"><p class="rooms-empty">Loading rooms…</p></div>
           <button id="create-room" class="create-room-button" type="button">＋ Create a new room</button>
         </section>
-        <p class="footnote">No account needed. Just bring your best fishing luck. <button id="whats-new-reopen-join" class="whats-new-inline-link" type="button">What’s new</button></p>
+        <p class="footnote">This browser remembers your save key. <button id="whats-new-reopen-join" class="whats-new-inline-link" type="button">What’s new</button></p>
       </section>
 
       <section id="hud" class="hud hidden" aria-live="polite">
+        <div id="economy-hud" class="economy-hud"><span>🪙 <strong id="coin-count">0</strong></span><span>♻️ <strong id="scrap-count">0</strong></span><span id="pinned-goal" class="pinned-goal hidden"></span></div>
         <button id="hud-menu-toggle" class="hud-menu-toggle" type="button" aria-label="Open game menu" aria-expanded="false" aria-controls="hud-dock">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
@@ -55,6 +61,7 @@
           </div>
         </div>
         <nav id="hud-dock" class="hud-dock" aria-label="Game panels and view">
+          <button id="garage-toggle" class="dock-button" type="button" title="Garage (B)" aria-label="Open Garage"><span aria-hidden="true">♘</span><span class="dock-tooltip">Garage</span></button>
           <button id="leaderboard-toggle" class="dock-button" type="button" aria-label="Leaderboard (L)" title="Leaderboard · L" aria-expanded="false" aria-controls="leaderboard-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v4a4 4 0 0 1-8 0V4ZM8 6H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 0v5m-4 3h8m-7-3h6v3H9z"/></svg><span class="dock-tooltip">Leaderboard <kbd>L</kbd></span></button>
           <button id="backpack-toggle" class="dock-button" type="button" aria-label="Backpack (I)" title="Backpack · I" aria-expanded="false" aria-controls="backpack-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6V5a4 4 0 0 1 8 0v1m-9 0h10a3 3 0 0 1 3 3v10H4V9a3 3 0 0 1 3-3Zm-3 6h5v3h6v-3h5M9 10h6"/></svg><span id="backpack-count" class="backpack-count">0</span><span class="dock-tooltip">Backpack <kbd>I</kbd></span></button>
           <button id="view-toggle" class="dock-button" type="button" aria-label="Switch to first-person view (V)" title="Switch view · V" aria-pressed="false"><svg id="view-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 19.5v-8Zm5 9v-6h8v6M9 9h.01M15 9h.01"/></svg><span class="dock-tooltip">Switch view <kbd>V</kbd></span></button>
@@ -100,6 +107,7 @@
             <select id="quality-select"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
           </label>
           <button id="fullscreen-toggle" class="settings-fullscreen" type="button">Enter fullscreen</button>
+          <button id="copy-save-key" class="settings-fullscreen" type="button">Copy save key</button>
           <p class="settings-hint">iPhone: use Share → Add to Home Screen to play fullscreen.</p>
         </section>
         <div id="toast" class="toast" aria-live="assertive"></div>
@@ -137,6 +145,8 @@
           <strong>You’re invited to a bowling party</strong><div id="bowling-party-invites-list"></div>
         </section>
         <div id="jukebox-prompt" class="photobooth-prompt jukebox-prompt hidden"><kbd>J</kbd><span>Press J to open Jukebox</span></div>
+        <button id="shop-prompt" type="button" class="photobooth-prompt shop-prompt hidden"><kbd aria-hidden="true">E</kbd><span>Open Pondside Shop</span></button>
+        <button id="transport-prompt" type="button" class="photobooth-prompt shop-prompt hidden"><kbd aria-hidden="true">E</kbd><span>Mount</span></button>
         <div id="photobooth-prompt" class="photobooth-prompt hidden"><kbd>P</kbd><span>Press P to use the photobooth</span></div>
         <div id="fish-prompt" class="fish-prompt hidden">Space to cast</div>
         <section id="reel-game" class="reel-game hidden" aria-live="polite">
@@ -286,6 +296,7 @@
           <nav class="backpack-tabs" aria-label="Backpack categories">
             <button id="backpack-fish-tab" class="backpack-tab active" type="button" aria-pressed="true">Fish</button>
             <button id="backpack-paintings-tab" class="backpack-tab" type="button" aria-pressed="false">Paintings <span id="backpack-painting-count">0</span></button>
+            <button id="backpack-wardrobe" class="backpack-tab" type="button">Wardrobe</button>
           </nav>
           <div id="backpack-fish-content">
             <div id="collection-strip" class="collection-strip" aria-label="Fish collection"></div>
@@ -362,6 +373,16 @@
         <span>Mengai plays best in landscape.</span>
       </div>
       <pre id="net-debug" class="net-debug hidden" aria-live="off"></pre>
+      <section id="shop-modal" class="shop-modal hidden" role="dialog" aria-modal="true" aria-labelledby="shop-title">
+        <div class="shop-backdrop"></div>
+        <div class="shop-card">
+          <header class="shop-header"><div><strong id="shop-title">Pondside Shop</strong><div class="shop-wallet"><span class="shop-wallet-badge shop-wallet-coins"><span aria-hidden="true">🪙</span><strong id="shop-coin-count">0</strong> coins</span><span class="shop-wallet-badge shop-wallet-scrap"><span aria-hidden="true">♻️</span><strong id="shop-scrap-count">0</strong> scrap</span></div></div><button id="shop-close" type="button" aria-label="Close shop">×</button></header>
+          <nav class="shop-tabs" aria-label="Shop tabs"><button type="button" data-tab="sell" class="active" aria-pressed="true">Sell</button><button type="button" data-tab="shop" aria-pressed="false">Buy</button><button type="button" data-tab="transport" aria-pressed="false">Transport</button><button type="button" data-tab="wardrobe" aria-pressed="false">Wardrobe</button><button type="button" data-tab="history" aria-pressed="false">History</button></nav>
+          <p id="shop-status" class="shop-status hidden" role="status"></p>
+          <div id="shop-content" class="shop-content"></div>
+          <footer id="shop-sale-footer" class="shop-sale-footer hidden"></footer>
+        </div>
+      </section>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

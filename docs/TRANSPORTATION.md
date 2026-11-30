@@ -1,0 +1,23 @@
+# Transportation
+
+Buy horses, scooters and motorcycles in the **Transport** tab at Pondside Shop. Select a model to see its rider preview and top speed. The existing wallet funds purchases and ownership is saved with the rest of your inventory.
+
+Open **Garage** from the HUD or press **B**. Choose an owned ride, set its colour or mark it as your favourite. Move away from the shop and other activity areas before summoning. Only one ride can be active per player. Stop on clear ground before dismounting or swapping rides.
+
+| Desktop | Touch |
+| --- | --- |
+| WASD or arrow keys to drive and steer | Joystick to drive and steer |
+| Hold Shift for full speed | Hold Boost while moving |
+| Space to brake | Release the joystick to slow down |
+| E to mount or dismount | Contextual Mount or Dismount button |
+| B to open Garage | Garage in the HUD menu |
+
+## Configuration and network
+
+The shop configuration provides the six default rides with prices, colour palettes, top-speed multipliers, acceleration, braking, steering, collision clearance and seat height. `transportCooldownMs` controls the time between summons. Custom shop configurations can include entries in the `transport` slot.
+
+`transport_summon`, `transport_mount`, `transport_dismount`, and `transport_recall` request actions. Mounted clients send bounded steering and throttle intent using `transport_input`. The server steps motion on the world tick and brakes when input stops arriving. Walking coordinates have no effect while mounted. Room snapshots include a single active ride for each owner, and clients reconstruct the model locally.
+
+`transport_customize` validates colour choices and ownership, then saves the colour or favourite through the existing economy queue. Ownership and preferences survive restarts. Active vehicles are temporary room state and survive only within the existing reconnect grace period. Existing saves can acquire transportation without migration.
+
+Mounting and summoning require a clear location and an idle player. The server blocks incompatible gameplay actions while mounted. It also checks pond and island boundaries, mapped props, other rides and players, and restricted activity areas.
