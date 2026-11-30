@@ -416,11 +416,12 @@ const forcedWeather = (() => {
 })();
 const fishingRadius = FISH_CONFIG.pond.waterRadius + FISH_CONFIG.pond.edgeRange;
 type WhatsNewItem = { tier: 'highlight' | 'also'; icon: string; title: string; description: string; tone?: 'arena' | 'voice' | 'backpack' | 'jukebox' | 'catch' | 'progress' | 'theater' };
-const whatsNewVersion = '1.2.2'; // Bump when shipping a new What's New update.
+const whatsNewVersion = '1.2.3'; // Bump when shipping a new What's New update.
 const whatsNewReleaseDate = 'Nov 2026';
 const whatsNewSeenKey = 'mengai:whats-new:last-seen-version';
 let whatsNewReturnFocus: HTMLElement | null = null;
 const whatsNewItems: WhatsNewItem[] = [
+  { tier: 'highlight', tone: 'backpack', icon: '🎨', title: 'Paint at the easel', description: 'Create artwork with mouse or touch, then save and browse your paintings in your Backpack.' },
   { tier: 'highlight', icon: '🎳', title: 'Bowling at Mengai Lanes', description: 'Play solo or invite up to three players from your room for a five-row game.' },
   { tier: 'highlight', tone: 'theater', icon: '📺', title: 'Share the screen at Theater', description: 'Present your screen to the whole room and watch together.' },
   { tier: 'highlight', tone: 'arena', icon: '🐊', title: 'Upgraded Crocodile', description: 'The arena boss is tougher, faster, and more dangerous than before.' },
