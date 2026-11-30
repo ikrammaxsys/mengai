@@ -1,6 +1,7 @@
 import type { WebSocket } from 'ws';
 import type { FishKind, FishRarity, FishSpeciesId } from '../../shared/fishConfig.js';
 import type { CatchRecord } from './inventory.js';
+import type { SavedPainting } from '../../shared/painting.js';
 import type { WeatherSnapshot } from '../../shared/weatherConfig.js';
 import type { ChickenAgent, ChickenSnapshot } from '../../shared/chickenConfig.js';
 
@@ -123,7 +124,7 @@ export interface Player {
     brushColor?: string;
     strokes: Array<{
       id: string;
-      brushType: 'round' | 'soft' | 'flat';
+      brushType: 'round' | 'soft' | 'flat' | 'eraser';
       color: string;
       size: number;
       points: Array<{ x: number; y: number; timestamp: number }>;
@@ -140,7 +141,9 @@ export interface Player {
   pityMisses: number;
   lastSpecies: FishSpeciesId | null;
   holdingFish: CatchRecord | null;
+  holdingPainting: SavedPainting | null;
   resumeHoldingCatchId: string | null;
+  resumeHoldingPaintingId: string | null;
   socket: WebSocket;
 }
 
@@ -205,6 +208,7 @@ export interface PlayerSnapshot {
   cast: CastSnapshot | null;
   carryingStoneId: string | null;
   holdingFish?: CatchRecord | null;
+  holdingPainting?: SavedPainting | null;
   inPhotobooth: boolean;
   painting?: {
     easelId: string;
@@ -214,7 +218,7 @@ export interface PlayerSnapshot {
     brushColor?: string;
     strokes: Array<{
       id: string;
-      brushType: 'round' | 'soft' | 'flat';
+      brushType: 'round' | 'soft' | 'flat' | 'eraser';
       color: string;
       size: number;
       points: Array<{ x: number; y: number; timestamp: number }>;

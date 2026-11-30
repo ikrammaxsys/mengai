@@ -3,6 +3,7 @@ import { Network, type ArenaPartyState, type BigCatchEvent, type CatchEntry, typ
 import { GameScene } from './scene';
 import { FishArt } from './fishModels';
 import { FishViewer } from './fishViewer';
+import type { SavedPainting } from '../../shared/painting';
 import { Minimap } from './minimap';
 import { ArenaView } from './arenaView';
 import { BowlingNet } from './bowlingNet';
@@ -133,10 +134,21 @@ const backpackClose = document.querySelector<HTMLButtonElement>('#backpack-close
 const backpackCount = document.querySelector<HTMLElement>('#backpack-count')!;
 const backpackSummary = document.querySelector<HTMLElement>('#backpack-summary')!;
 const backpackStats = document.querySelector<HTMLElement>('#backpack-stats')!;
+const backpackFishTab = document.querySelector<HTMLButtonElement>('#backpack-fish-tab')!;
+const backpackPaintingsTab = document.querySelector<HTMLButtonElement>('#backpack-paintings-tab')!;
+const backpackPaintingCount = document.querySelector<HTMLElement>('#backpack-painting-count')!;
+const backpackFishContent = document.querySelector<HTMLElement>('#backpack-fish-content')!;
+const backpackPaintingList = document.querySelector<HTMLElement>('#backpack-painting-list')!;
 const collectionStrip = document.querySelector<HTMLElement>('#collection-strip')!;
 const backpackFilters = document.querySelector<HTMLElement>('#backpack-filters')!;
 const backpackSort = document.querySelector<HTMLSelectElement>('#backpack-sort')!;
 const backpackList = document.querySelector<HTMLElement>('#backpack-list')!;
+const paintingViewer = document.querySelector<HTMLElement>('#painting-viewer')!;
+const paintingViewerBackdrop = document.querySelector<HTMLButtonElement>('#painting-viewer-backdrop')!;
+const paintingViewerClose = document.querySelector<HTMLButtonElement>('#painting-viewer-close')!;
+const paintingViewerTitle = document.querySelector<HTMLElement>('#painting-viewer-title')!;
+const paintingViewerImage = document.querySelector<HTMLImageElement>('#painting-viewer-image')!;
+const paintingViewerAuthor = document.querySelector<HTMLElement>('#painting-viewer-author')!;
 const expandedMap = document.querySelector<HTMLElement>('#expanded-map')!;
 const expandedMapButton = document.querySelector<HTMLButtonElement>('#map-expand')!;
 const expandedMapClose = document.querySelector<HTMLButtonElement>('#expanded-map-close')!;
@@ -318,12 +330,15 @@ const fishArt = new FishArt(document.querySelector<HTMLCanvasElement>('#catch-fi
 let currentLeaderboard: CatchEntry[] = [];
 let currentCrocodileScores: CrocodileScore[] = [];
 let inventoryItems: InventoryItem[] = [];
+let savedPaintings: SavedPainting[] = [];
 let totalCaught = 0;
 let personalBestFish: InventoryItem | null = null;
 let collectionBests = new Map<FishSpeciesId, InventoryItem>();
 let selectedSpecies: FishSpeciesId | 'all' = 'all';
 let pendingReleaseId: string | null = null;
 let myHeldFish: HeldFish | null = null;
+let myHeldPainting: SavedPainting | null = null;
+let backpackCategory: 'fish' | 'paintings' = 'fish';
 const catchCache = new Map<string, CatchEntry>();
 const bigCatchQueue: BigCatchEvent[] = [];
 let activeBigCatch: BigCatchEvent | null = null;
@@ -886,6 +901,7 @@ function performPrimaryAction(): void {
   const stoneId = scene.nearbyStoneId(selfId);
   if (stoneId) {
     if (myHeldFish) network.holdFish(null);
+    if (myHeldPainting) network.holdPainting(null);
     network.pickStone(stoneId);
     return;
   }
@@ -911,6 +927,7 @@ function performSecondaryAction(): void {
     const target = makeCastTarget();
     if (target) {
       if (myHeldFish) network.holdFish(null);
+      if (myHeldPainting) network.holdPainting(null);
       network.castFish(target.x, target.z);
     }
     return;
@@ -1249,6 +1266,7 @@ function scheduleReconnect(): void {
   const remainingMs = reconnectDeadline - Date.now();
   if (remainingMs <= 0) {
     reconnecting = false;
+    paintingController.exitPainting();
     setConnected(false);
     joinScreen.classList.remove('hidden');
     hud.classList.add('hidden');
@@ -1423,10 +1441,34 @@ function openFishViewer(entry: CatchEntry): void {
   fishViewer.open(catchCache.get(entry.id)!);
 }
 
+function openPaintingViewer(painting: SavedPainting): void {
+  paintingViewerTitle.textContent = painting.title;
+  paintingViewerImage.src = painting.imageUrl;
+  paintingViewerImage.alt = painting.title;
+  paintingViewerAuthor.textContent = `Painted by ${painting.author}`;
+  paintingViewer.classList.remove('hidden');
+  paintingViewerClose.focus();
+}
+
+function closePaintingViewer(): void {
+  paintingViewer.classList.add('hidden');
+  paintingViewerImage.removeAttribute('src');
+}
+
+function holdPainting(paintingId: string): void {
+  if (scene.carryingStoneId(selfId)) { showToast('Throw the stone first.'); return; }
+  network.holdPainting(paintingId);
+}
+
 scene.setHeldFishClickHandler((playerId, catchId) => {
   const fish = scene.heldFish(playerId);
   if (!fish || fish.catchId !== catchId) return;
   openFishViewer({ id: fish.catchId, playerId, playerName: scene.playerName(playerId), species: fish.species, weightKg: fish.weightKg, rarity: fish.rarity, timestamp: fish.caughtAt });
+});
+
+scene.setHeldPaintingClickHandler((playerId, paintingId) => {
+  const painting = scene.heldPainting(playerId);
+  if (painting?.id === paintingId) openPaintingViewer(painting);
 });
 
 function appendChat(message: { playerId: string; name: string; text: string; at: number; catch?: CatchEntry }): void {
@@ -1498,11 +1540,74 @@ function renderCollection(): void {
   }
 }
 
+function renderSavedPaintings(): void {
+  backpackPaintingList.replaceChildren();
+  if (savedPaintings.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'backpack-empty';
+    empty.textContent = 'No saved paintings yet. Save your artwork at an easel to see it here.';
+    backpackPaintingList.append(empty);
+    return;
+  }
+
+  for (const painting of savedPaintings) {
+    const row = document.createElement('article');
+    row.className = 'backpack-painting-row';
+    const preview = document.createElement('button');
+    preview.type = 'button';
+    preview.className = 'backpack-painting-preview';
+    preview.setAttribute('aria-label', `View ${painting.title}`);
+    const image = document.createElement('img');
+    image.src = painting.imageUrl;
+    image.alt = '';
+    preview.append(image);
+    preview.addEventListener('click', () => openPaintingViewer(painting));
+
+    const details = document.createElement('div');
+    details.className = 'backpack-painting-details';
+    const title = document.createElement('strong');
+    title.textContent = painting.title;
+    const savedAt = document.createElement('span');
+    savedAt.textContent = `Saved ${new Date(painting.savedAt).toLocaleDateString()}`;
+    details.append(title, savedAt);
+
+    const actions = document.createElement('div');
+    actions.className = 'backpack-painting-actions';
+    const view = document.createElement('button');
+    view.type = 'button';
+    view.textContent = 'View';
+    view.addEventListener('click', () => openPaintingViewer(painting));
+    const hold = document.createElement('button');
+    hold.type = 'button';
+    hold.textContent = myHeldPainting?.id === painting.id ? 'Put away' : 'Hold';
+    hold.addEventListener('click', () => {
+      if (myHeldPainting?.id === painting.id) network.holdPainting(null);
+      else holdPainting(painting.id);
+    });
+    actions.append(view, hold);
+    row.append(preview, details, actions);
+    backpackPaintingList.append(row);
+  }
+}
+
 function renderBackpack(): void {
-  backpackCount.textContent = inventoryItems.length > 99 ? '99+' : String(inventoryItems.length);
+  const totalItems = inventoryItems.length + savedPaintings.length;
+  backpackCount.textContent = totalItems > 99 ? '99+' : String(totalItems);
+  backpackPaintingCount.textContent = String(savedPaintings.length);
   const fishCount = inventoryItems.filter((item) => item.kind !== 'junk').length;
   const junkCount = inventoryItems.length - fishCount;
-  backpackSummary.textContent = `Backpack · ${fishCount} ${fishCount === 1 ? 'fish' : 'fish'}${junkCount ? ` · ${junkCount} junk` : ''}`;
+  backpackSummary.textContent = `Backpack · ${fishCount} fish${junkCount ? ` · ${junkCount} junk` : ''} · ${savedPaintings.length} paintings`;
+  backpackFishTab.classList.toggle('active', backpackCategory === 'fish');
+  backpackFishTab.setAttribute('aria-pressed', String(backpackCategory === 'fish'));
+  backpackPaintingsTab.classList.toggle('active', backpackCategory === 'paintings');
+  backpackPaintingsTab.setAttribute('aria-pressed', String(backpackCategory === 'paintings'));
+  backpackFishContent.classList.toggle('hidden', backpackCategory !== 'fish');
+  backpackPaintingList.classList.toggle('hidden', backpackCategory !== 'paintings');
+  if (backpackCategory === 'paintings') {
+    backpackStats.textContent = 'Saved on this server · View or hold your artwork.';
+    renderSavedPaintings();
+    return;
+  }
   backpackStats.textContent = `${totalCaught} total fish caught · Personal best ${personalBestFish ? `${personalBestFish.weightKg.toFixed(2)} kg ${speciesConfig(personalBestFish.species).name}` : '—'}`;
   renderCollection();
 
@@ -1640,6 +1745,17 @@ function renderBackpack(): void {
       backpackList.append(row);
     }
   }
+}
+
+function syncSavedPaintings(paintings: SavedPainting[]): void {
+  savedPaintings = [...paintings].sort((a, b) => b.savedAt - a.savedAt);
+  renderBackpack();
+}
+
+function addSavedPainting(painting: SavedPainting): void {
+  if (!savedPaintings.some((existing) => existing.id === painting.id)) savedPaintings.push(painting);
+  savedPaintings.sort((a, b) => b.savedAt - a.savedAt);
+  renderBackpack();
 }
 
 function syncInventory(items: InventoryItem[], caught: number, best: InventoryItem | null, collection: InventoryItem[]): void {
@@ -1899,6 +2015,10 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       bowlingMode.clearSocial();
       const me = message.players.find((player) => player.id === selfId);
       myHeldFish = me?.holdingFish ?? null;
+      myHeldPainting = me?.holdingPainting ?? null;
+      void network.listPaintings(message.room, message.resumeToken)
+        .then(syncSavedPaintings)
+        .catch((error: unknown) => showToast(error instanceof Error ? error.message : 'Saved paintings could not be loaded.'));
       updateChickenScore(me?.chickenScore ?? 0);
       if (me) scene.addLocal(me);
       for (const player of message.players) if (player.id !== selfId) scene.upsert(player, message.serverTime);
@@ -2026,7 +2146,19 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       scene.setHoldingFish(playerId, fish);
       if (playerId === selfId) {
         myHeldFish = fish;
-        if (currentCatch) catchHoldButton.textContent = myHeldFish?.catchId === currentCatch.id ? 'Put away (F)' : 'Hold it (F)';
+        if (currentCatch) catchHoldButton.textContent = myHeldFish?.catchId === currentCatch.id
+          ? 'Put away (F)'
+          : myHeldPainting ? 'Put away painting (F)' : 'Hold it (F)';
+        renderBackpack();
+      }
+    },
+    playerHoldingPainting: (playerId, painting) => {
+      scene.setHoldingPainting(playerId, painting);
+      if (playerId === selfId) {
+        myHeldPainting = painting;
+        if (currentCatch) catchHoldButton.textContent = myHeldFish?.catchId === currentCatch.id
+          ? 'Put away (F)'
+          : myHeldPainting ? 'Put away painting (F)' : 'Hold it (F)';
         renderBackpack();
       }
     },
@@ -2091,6 +2223,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     },
     bowlingReward: (reward) => bowlingMode.showReward(reward),
     disconnected: (details) => {
+      paintingController.exitPainting();
       if (reconnecting) {
         scheduleReconnect();
         return;
@@ -2148,6 +2281,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     },
   });
   paintingController.setNetwork(network);
+  paintingController.setSaveHandler((title, imageData) => network.savePainting(currentRoom, voiceResumeToken, title, imageData));
   const resumeKey = `mengai:resume:${encodeURIComponent(room)}:${encodeURIComponent(name.toLocaleLowerCase())}`;
   network.connect(room, name, localStorage.getItem(resumeKey) ?? undefined);
 }
@@ -2234,7 +2368,8 @@ window.addEventListener('orientationchange', () => {
   touchControls.reset();
   lastFrame = performance.now();
 });
-window.addEventListener('painting:saved', ((event: CustomEvent<{ title?: string }>) => {
+window.addEventListener('painting:saved', ((event: CustomEvent<{ title?: string; painting?: SavedPainting }>) => {
+  if (event.detail?.painting) addSavedPainting(event.detail.painting);
   showToast(event.detail?.title ? `Saved to My Paintings: ${event.detail.title}` : 'Saved to My Paintings');
 }) as EventListener);
 voiceToggle.addEventListener('click', () => {
@@ -2271,6 +2406,10 @@ portalCancelButton.addEventListener('click', () => {
 leaderboardClose.addEventListener('click', () => setOpenSidePanel(null));
 backpackToggle.addEventListener('click', () => setBackpackOpen(backpackPanel.classList.contains('hidden')));
 backpackClose.addEventListener('click', () => setBackpackOpen(false));
+backpackFishTab.addEventListener('click', () => { backpackCategory = 'fish'; renderBackpack(); });
+backpackPaintingsTab.addEventListener('click', () => { backpackCategory = 'paintings'; renderBackpack(); });
+paintingViewerClose.addEventListener('click', closePaintingViewer);
+paintingViewerBackdrop.addEventListener('click', closePaintingViewer);
 expandedMapButton.addEventListener('click', () => toggleExpandedMap());
 expandedMapClose.addEventListener('click', () => toggleExpandedMap(false));
 expandedMapBackdrop.addEventListener('click', () => toggleExpandedMap(false));
@@ -2291,6 +2430,7 @@ function cancelMouseTurn(): void {
 }
 
 gameCanvas.addEventListener('pointerdown', (event) => {
+  if (paintingController.isActive()) return;
   if (!joined || theater.isFocused || theater.isMenuOpen || isPhotoboothMode || reelGame || scene.fishingState() !== 'idle' || event.pointerType !== 'mouse' || event.button !== 0) return;
   if (document.pointerLockElement === gameCanvas) return;
   event.preventDefault();
@@ -2299,6 +2439,7 @@ gameCanvas.addEventListener('pointerdown', (event) => {
 });
 gameCanvas.addEventListener('pointermove', (event) => {
   if (!joined) return;
+  if (paintingController.isActive()) return;
   if (theater.isFocused) {
     scene.setTheaterParallax((event.clientX / innerWidth - 0.5) * 2, (event.clientY / innerHeight - 0.5) * 2);
     return;
@@ -2309,6 +2450,10 @@ gameCanvas.addEventListener('pointermove', (event) => {
 });
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === gameCanvas;
+  if (locked && paintingController.isActive()) {
+    document.exitPointerLock();
+    return;
+  }
   gameCanvas.classList.toggle('is-turning', locked);
   if (!locked) mouseTurnRemaining = 0;
 });
@@ -2525,8 +2670,10 @@ window.addEventListener('keydown', (event) => {
   if (key === 'f' && joined && !event.repeat) {
     event.preventDefault();
     if (myHeldFish) network.holdFish(null);
+    else if (myHeldPainting) network.holdPainting(null);
     else if (inventoryItems.length) holdFish([...inventoryItems].sort((a, b) => b.caughtAt - a.caughtAt)[0].catchId);
-    else showToast('No fish to hold yet. Catch one first.');
+    else if (savedPaintings.length) holdPainting(savedPaintings[0].id);
+    else showToast('No fish or paintings to hold yet.');
     return;
   }
   if (key === 'c' && joined && !event.repeat) {
@@ -2552,6 +2699,7 @@ window.addEventListener('keydown', (event) => {
       const stoneId = scene.nearbyStoneId(selfId);
       if (stoneId) {
         if (myHeldFish) network.holdFish(null);
+        if (myHeldPainting) network.holdPainting(null);
         network.pickStone(stoneId);
       }
     }
@@ -2566,6 +2714,7 @@ window.addEventListener('keydown', (event) => {
       const target = makeCastTarget();
       if (target) {
         if (myHeldFish) network.holdFish(null);
+        if (myHeldPainting) network.holdPainting(null);
         network.castFish(target.x, target.z);
       }
     } else if (state === 'bite') startReelMiniGame();

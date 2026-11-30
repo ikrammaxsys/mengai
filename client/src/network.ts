@@ -4,6 +4,7 @@ import type { WeatherSnapshot, WeatherType } from '../../shared/weatherConfig';
 import type { ChickenSnapshot } from '../../shared/chickenConfig';
 import type { ArenaSnapshot } from '../../shared/arenaConfig';
 import type { BowlingSnapshot } from '../../shared/bowlingConfig';
+import type { SavedPainting } from '../../shared/painting';
 
 export type FishingState = 'idle' | 'casting' | 'waiting' | 'bite' | 'fighting' | 'reeling';
 
@@ -158,6 +159,7 @@ export interface PlayerSnapshot {
   cast: FishCast | null;
   carryingStoneId: string | null;
   holdingFish?: HeldFish | null;
+  holdingPainting?: SavedPainting | null;
   moving: boolean;
   inPhotobooth: boolean;
   speaking?: boolean;
@@ -182,12 +184,22 @@ export interface PaintingSnapshot {
   brushColor?: string;
   strokes: Array<{
     id: string;
-    brushType: 'round' | 'soft' | 'flat';
+    brushType: 'round' | 'soft' | 'flat' | 'eraser';
     color: string;
     size: number;
     points: Array<{ x: number; y: number; timestamp: number }>;
     startTime: number;
   }>;
+}
+
+export interface PaintingStrokeBatch {
+  strokeId: string;
+  sequence: number;
+  final: boolean;
+  brushType: 'round' | 'soft' | 'flat' | 'eraser';
+  color: string;
+  size: number;
+  points: Array<[number, number]>;
 }
 
 export interface JukeboxTrack {
@@ -274,6 +286,7 @@ type Handlers = {
   inventoryAdd: (item: InventoryItem) => void;
   inventoryRemove: (catchId: string) => void;
   playerHolding: (playerId: string, fish: HeldFish | null) => void;
+  playerHoldingPainting: (playerId: string, painting: SavedPainting | null) => void;
   campfireCooking: (cooking: CampfireCooking | null) => void;
   campfireCooked: (event: CampfireCookedEvent) => void;
   weatherChanged: (weather: WeatherSnapshot) => void;
@@ -445,6 +458,7 @@ export class Network {
         case 'inventory_add': this.handlers.inventoryAdd(message.item as InventoryItem); break;
         case 'inventory_remove': this.handlers.inventoryRemove(String(message.catchId)); break;
         case 'player_holding': this.handlers.playerHolding(String(message.playerId), message.fish as HeldFish | null); break;
+        case 'player_holding_painting': this.handlers.playerHoldingPainting(String(message.playerId), message.painting as SavedPainting | null); break;
         case 'campfire_cooking': this.handlers.campfireCooking(message.cooking as CampfireCooking); break;
         case 'campfire_cooked': this.handlers.campfireCooked(message as unknown as CampfireCookedEvent); break;
         case 'weather:update': this.handlers.weatherChanged(message.weather as WeatherSnapshot); break;
@@ -499,6 +513,15 @@ export class Network {
   sendPaintingStroke(easelId: string, stroke: PaintingSnapshot['strokes'][number]): void {
     this.send({ type: 'painting:stroke', easelId, stroke });
   }
+  sendPaintingStrokeBatch(easelId: string, batch: PaintingStrokeBatch): void {
+    this.send({ type: 'painting:stroke_batch', easelId, batch });
+  }
+  sendPaintingUndo(easelId: string): void {
+    this.send({ type: 'painting:undo', easelId });
+  }
+  sendPaintingClear(easelId: string): void {
+    this.send({ type: 'painting:clear', easelId });
+  }
   sendPaintingClose(easelId: string): void { this.send({ type: 'painting:close', easelId }); }
   sendSpeaking(speaking: boolean): void { this.send({ type: 'speaking', speaking }); }
   castFish(targetX: number, targetZ: number): void { this.send({ type: 'fish_cast', targetX, targetZ }); }
@@ -542,11 +565,30 @@ export class Network {
     if (!response.ok || !result.url) throw new Error(result.error ?? 'The PDF upload failed.');
     return result.url;
   }
+  async listPaintings(room: string, resumeToken: string): Promise<SavedPainting[]> {
+    const response = await fetch(`/api/paintings?room=${encodeURIComponent(room)}`, {
+      headers: { Authorization: `Bearer ${resumeToken}` },
+    });
+    const result = await response.json() as { items?: SavedPainting[]; error?: string };
+    if (!response.ok || !Array.isArray(result.items)) throw new Error(result.error ?? 'Saved paintings could not be loaded.');
+    return result.items;
+  }
+  async savePainting(room: string, resumeToken: string, title: string, imageData: string): Promise<SavedPainting> {
+    const response = await fetch(`/api/paintings?room=${encodeURIComponent(room)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${resumeToken}` },
+      body: JSON.stringify({ title, imageData }),
+    });
+    const result = await response.json() as { painting?: SavedPainting; error?: string };
+    if (!response.ok || !result.painting) throw new Error(result.error ?? 'The painting could not be saved.');
+    return result.painting;
+  }
   pickStone(stoneId: string): void { this.send({ type: 'stone_pickup', stoneId }); }
   throwStone(): void { this.send({ type: 'stone_throw' }); }
   setDebugWeather(weatherType: WeatherType): void { this.send({ type: 'weather:debug', weatherType }); }
   releaseFish(catchId: string): void { this.send({ type: 'inventory_release', catchId }); }
   holdFish(catchId: string | null): void { this.send({ type: 'hold_fish', catchId }); }
+  holdPainting(paintingId: string | null): void { this.send({ type: 'hold_painting', paintingId }); }
   cookFish(catchId: string): void { this.send({ type: 'campfire_cook', catchId }); }
   createArenaParty(): void { this.send({ type: 'arenaPartyCreate' }); }
   inviteArenaPartyPlayer(playerId: string): void { this.send({ type: 'arenaPartyInvite', playerId }); }

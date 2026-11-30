@@ -113,7 +113,9 @@ export class Rooms {
       pityMisses: profile.pityMisses,
       lastSpecies: profile.lastSpecies,
       holdingFish: null,
+      holdingPainting: null,
       resumeHoldingCatchId: null,
+      resumeHoldingPaintingId: null,
       socket,
     };
     if (room.fastestSlayer && room.fastestSlayer.name.toLocaleLowerCase() === normalized) {
@@ -183,8 +185,8 @@ export class Rooms {
       .sort((a, b) => a.room.localeCompare(b.room, undefined, { numeric: true, sensitivity: 'base' }));
   }
 
-  snapshot(room: Room, includeHoldingFish = true, includeSpeaking = true): PlayerSnapshot[] {
-    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && player.islandOwnerName === null).map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking }) => ({
+  snapshot(room: Room, includeHoldingFish = true, includeSpeaking = true, includeHoldingPainting = includeHoldingFish): PlayerSnapshot[] {
+    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && player.islandOwnerName === null)    .map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking }) => ({
       id, name, color, x, z, facing, fishing, cast, carryingStoneId,
       inPhotobooth,
       painting,
@@ -198,17 +200,19 @@ export class Rooms {
       hasPet,
       ...(includeSpeaking ? { speaking } : {}),
       ...(includeHoldingFish ? { holdingFish } : {}),
+      ...(includeHoldingPainting ? { holdingPainting } : {}),
       moving,
     }));
   }
 
-  islandSnapshot(room: Room, ownerName: string, includeHoldingFish = true): PlayerSnapshot[] {
+  islandSnapshot(room: Room, ownerName: string, includeHoldingFish = true, includeHoldingPainting = includeHoldingFish): PlayerSnapshot[] {
     const ownerKey = ownerName.trim().toLocaleLowerCase();
     return [...room.players.values()]
       .filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && player.islandOwnerName === ownerKey)
-      .map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, moving, inPhotobooth, painting, seatedSeatId, chickenScore, crocodilesSlain, hasPet }) => ({
+      .map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, chickenScore, crocodilesSlain, hasPet }) => ({
         id, name, color, x, z, facing, fishing, cast, carryingStoneId, inPhotobooth, painting, seatedSeatId, chickenScore, crocodilesSlain, hasPet,
         ...(includeHoldingFish ? { holdingFish } : {}),
+        ...(includeHoldingPainting ? { holdingPainting } : {}),
         moving,
       }));
   }

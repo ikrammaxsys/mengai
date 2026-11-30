@@ -9,6 +9,7 @@ import { TokenVerifier } from 'livekit-server-sdk';
 
 const port = 3301;
 const dataFile = join(tmpdir(), `mengai-smoke-${process.pid}.json`);
+const paintingDataFile = join(tmpdir(), `mengai-smoke-paintings-${process.pid}.json`);
 function startServer() {
   return spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/src/index.ts'], {
     env: {
@@ -16,6 +17,7 @@ function startServer() {
       NODE_ENV: 'development',
       PORT: String(port),
       GAME_DATA_FILE: dataFile,
+      PAINTING_DATA_FILE: paintingDataFile,
       LIVEKIT_URL: 'wss://voice.example.test',
       LIVEKIT_API_KEY: 'smoke-livekit-key',
       LIVEKIT_API_SECRET: 'smoke-livekit-secret',
@@ -174,6 +176,47 @@ try {
   const roomsResponse = await fetch(`http://127.0.0.1:${port}/api/rooms`);
   const roomList = await roomsResponse.json();
   assert.equal(roomList.rooms.find((room) => room.room === 'pond-test').playerCount, 2);
+
+  const pngHeader = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString('base64');
+  const paintingUpload = await fetch(`http://127.0.0.1:${port}/api/paintings?room=pond-test`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${riverJoined.resumeToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Pond at dusk', imageData: `data:image/png;base64,${pngHeader}` }),
+  });
+  assert.equal(paintingUpload.status, 201, 'the joined player should be able to save a painting');
+  const { painting } = await paintingUpload.json();
+  assert.equal(painting.title, 'Pond at dusk');
+  assert.equal(painting.author, 'River');
+  const riverPaintings = await fetch(`http://127.0.0.1:${port}/api/paintings?room=pond-test`, {
+    headers: { Authorization: `Bearer ${riverJoined.resumeToken}` },
+  });
+  assert.equal((await riverPaintings.json()).items[0].id, painting.id, 'the player should be able to list saved paintings');
+  const skyePaintings = await fetch(`http://127.0.0.1:${port}/api/paintings?room=pond-test`, {
+    headers: { Authorization: `Bearer ${skyeJoined.resumeToken}` },
+  });
+  assert.deepEqual((await skyePaintings.json()).items, [], 'paintings must stay in their owner’s inventory');
+  const paintingImage = await fetch(`http://127.0.0.1:${port}${painting.imageUrl}`);
+  assert.equal(paintingImage.headers.get('content-type'), 'image/png');
+  assert.deepEqual(Buffer.from(await paintingImage.arrayBuffer()), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const stateCountBeforePaintingHold = river.messages.filter((message) => message.type === 'state').length;
+  river.send(JSON.stringify({ type: 'hold_painting', paintingId: painting.id }));
+  const heldPainting = await waitFor(skye, 'player_holding_painting', (message) => message.playerId === riverJoined.selfId);
+  assert.equal(heldPainting.painting.title, painting.title);
+  await waitFor(river, 'state', () => river.messages.filter((message) => message.type === 'state').length > stateCountBeforePaintingHold);
+  const paintingSnapshot = [...river.messages].reverse().find((message) => message.type === 'state');
+  const paintingSnapshotPlayer = paintingSnapshot?.players.find((player) => player.id === riverJoined.selfId);
+  assert.ok(paintingSnapshotPlayer && !Object.hasOwn(paintingSnapshotPlayer, 'holdingPainting'),
+    'held painting metadata should not be added to high-frequency snapshots');
+  const paintingLateJoiner = await connect();
+  paintingLateJoiner.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'PaintingViewer' }));
+  const paintingLateJoinerSnapshot = await waitFor(paintingLateJoiner, 'joined');
+  assert.equal(paintingLateJoinerSnapshot.players.find((player) => player.id === riverJoined.selfId)?.holdingPainting?.id, painting.id,
+    'late joiners should receive the held painting in their room snapshot');
+  paintingLateJoiner.close();
+  skye.send(JSON.stringify({ type: 'hold_painting', paintingId: painting.id }));
+  await waitFor(skye, 'notice', (message) => /no longer in your Backpack/i.test(message.message));
+  assert.equal(skye.messages.some((message) => message.type === 'player_holding_painting' && message.playerId === skyeJoined.selfId && message.painting?.id === painting.id), false,
+    'players must not be able to hold paintings owned by someone else');
 
   river.send(JSON.stringify({ type: 'theater:start', mode: 'pdf' }));
   const pdfPresentation = await waitFor(river, 'theater:state', (message) => message.state.currentPresenterId === riverJoined.selfId);
@@ -389,6 +432,16 @@ try {
   assert.equal(restoredPlayer.holdingFish.catchId, caught.entry.id, 'reconnect should restore held fish in the room snapshot');
   const returnedInventory = await waitFor(returning, 'inventory_sync');
   assert.ok(returnedInventory.items.some((item) => item.catchId === caught.entry.id), 'reconnect should restore the backpack');
+  returning.send(JSON.stringify({ type: 'hold_painting', paintingId: painting.id }));
+  const resumedPainting = await waitFor(returning, 'player_holding_painting', (message) => message.playerId === returned.selfId);
+  assert.equal(resumedPainting.painting.id, painting.id, 'reconnect should restore the held painting');
+  returning.close();
+  await delay(100);
+  const paintingResume = await connect();
+  paintingResume.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: returned.resumeToken }));
+  const paintingResumedJoin = await waitFor(paintingResume, 'joined');
+  assert.equal(paintingResumedJoin.players.find((player) => player.id === paintingResumedJoin.selfId)?.holdingPainting?.id, painting.id,
+    'reconnect should restore the held painting in the room snapshot');
   for (const socket of clients) socket.close();
   await delay(100);
   stopServer(server);
@@ -402,6 +455,10 @@ try {
   assert.equal(restartedJoin.personalBest.id, caught.entry.id, 'server restart should reload personal best');
   const restartedInventory = await waitFor(afterRestart, 'inventory_sync');
   assert.ok(restartedInventory.items.some((item) => item.catchId === caught.entry.id), 'server restart should reload unreleased backpack fish');
+  const restartedPaintings = await fetch(`http://127.0.0.1:${port}/api/paintings?room=pond-test`, {
+    headers: { Authorization: `Bearer ${restartedJoin.resumeToken}` },
+  });
+  assert.equal((await restartedPaintings.json()).items[0].id, painting.id, 'server restart should reload saved paintings');
 
   const nearbyFriend = await connect();
   nearbyFriend.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'CampfireFriend' }));
@@ -474,10 +531,12 @@ try {
   await waitFor(theaterOwner, 'theater:signal', (message) => message.signalType === 'viewer' && message.fromId === theaterWatcherJoined.selfId);
   theaterOwner.close();
   await waitFor(theaterWatcher, 'theater:state', (message) => message.state.mode === 'none');
-  console.log('Smoke test passed: multiplayer gameplay, screen/PDF presenter state and validation, late-join sync, PDF upload cleanup, presenter disconnect cleanup, reconnect and JSON restart restoration, and shared arena entry.');
+  console.log('Smoke test passed: multiplayer gameplay, painting persistence and holding, screen/PDF state, reconnect and JSON restart restoration, and shared arena entry.');
 } finally {
   for (const socket of clients) socket.close();
   stopServer(server);
   await rm(dataFile, { force: true });
   await rm(`${dataFile}.${server.pid}.tmp`, { force: true });
+  await rm(paintingDataFile, { force: true });
+  await rm(`${paintingDataFile}.${server.pid}.tmp`, { force: true });
 }

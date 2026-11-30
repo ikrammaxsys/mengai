@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { PaintCanvas } from './paintCanvas';
 import { EaselManager, type EaselInstance } from './easelManager';
 import { PaintingUI, PaintingGalleryUI, PAINTING_COLORS } from './paintingUI';
-import { PaintingStorage } from './paintingStorage';
 import type { GameScene } from './scene';
 import type { Network, PlayerSnapshot, PaintingSnapshot } from './network';
+import type { SavedPainting } from '../../shared/painting';
 
 function uuid(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -31,7 +31,6 @@ export interface PaintingSession {
  */
 export class PaintingController {
   private session: PaintingSession | null = null;
-  private storage = new PaintingStorage();
   private galleryUI = new PaintingGalleryUI();
   private raycaster = new THREE.Raycaster();
   private pointer = new THREE.Vector2();
@@ -45,6 +44,12 @@ export class PaintingController {
   private network: Network | null = null;
   private readonly pointerWorld = new THREE.Vector3();
   private readonly worldQuaternion = new THREE.Quaternion();
+  private capturedPointerId: number | null = null;
+  private strokeBatchTimer: number | null = null;
+  private strokeBatchSequence = 0;
+  private strokeBatchPoints: Array<[number, number]> = [];
+  private lastBatchPoint: { x: number; y: number } | null = null;
+  private saveHandler?: (title: string, imageData: string) => Promise<SavedPainting>;
 
   constructor(
     private scene: GameScene,
@@ -64,6 +69,10 @@ export class PaintingController {
 
   setNetwork(network: Network): void {
     this.network = network;
+  }
+
+  setSaveHandler(handler: (title: string, imageData: string) => Promise<SavedPainting>): void {
+    this.saveHandler = handler;
   }
 
   syncRemotePaintings(players: PlayerSnapshot[]): void {
@@ -86,10 +95,7 @@ export class PaintingController {
         );
         for (const stroke of painting.strokes) paintCanvas.replayStroke(stroke);
       } else {
-        const existingIds = new Set(easel.paintCanvas.getStrokes().map((stroke) => stroke.id));
-        for (const stroke of painting.strokes) {
-          if (!existingIds.has(stroke.id)) easel.paintCanvas.replayStroke(stroke);
-        }
+        easel.paintCanvas.reconcileStrokes(painting.strokes);
       }
     }
     for (const easel of this.easelManager.getAllEasels()) {
@@ -130,6 +136,8 @@ export class PaintingController {
     const normal = new THREE.Vector3(0, 0, 1);
     easel.canvasMesh.getWorldQuaternion(this.worldQuaternion);
     normal.applyQuaternion(this.worldQuaternion);
+    easel.standMesh.visible = false;
+    if (document.pointerLockElement) document.exitPointerLock();
     const cameraPosition = easel.canvasMesh.getWorldPosition(new THREE.Vector3()).add(normal.multiplyScalar(2.2));
     cameraPosition.y += 0.08;
     const canvasTarget = easel.canvasMesh.getWorldPosition(new THREE.Vector3());
@@ -265,24 +273,47 @@ export class PaintingController {
   }
 
   private setupInput(): void {
-    document.addEventListener('pointermove', this.handlePointerMove);
-    document.addEventListener('pointerdown', this.handlePointerDown);
-    document.addEventListener('pointerup', this.handlePointerUp);
+    const canvas = this.scene.renderer.domElement;
+    canvas.addEventListener('pointermove', this.handlePointerMove);
+    canvas.addEventListener('pointerdown', this.handlePointerDown);
+    canvas.addEventListener('pointerup', this.handlePointerUp);
+    canvas.addEventListener('pointercancel', this.handlePointerCancel);
   }
 
   private removeInput(): void {
-    document.removeEventListener('pointermove', this.handlePointerMove);
-    document.removeEventListener('pointerdown', this.handlePointerDown);
-    document.removeEventListener('pointerup', this.handlePointerUp);
+    this.stopStrokeBatchTimer();
+    const canvas = this.scene.renderer.domElement;
+    canvas.removeEventListener('pointermove', this.handlePointerMove);
+    canvas.removeEventListener('pointerdown', this.handlePointerDown);
+    canvas.removeEventListener('pointerup', this.handlePointerUp);
+    canvas.removeEventListener('pointercancel', this.handlePointerCancel);
+    if (this.capturedPointerId !== null) {
+      try {
+        if (canvas.hasPointerCapture(this.capturedPointerId)) {
+          canvas.releasePointerCapture(this.capturedPointerId);
+        }
+      } catch { /* Capture is optional. */ }
+      this.capturedPointerId = null;
+    }
   }
 
   private handlePointerMove = (e: PointerEvent): void => {
     if (!this.session) return;
+    e.preventDefault();
+    e.stopPropagation();
 
-    this.pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-    this.pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    const coalesced = typeof e.getCoalescedEvents === 'function'
+      ? e.getCoalescedEvents()
+      : [e];
+    for (const event of coalesced.length ? coalesced : [e]) {
+      this.processPointerSample(event);
+    }
+  };
 
-    const uv = this.raycastCanvas();
+  private processPointerSample(e: PointerEvent): void {
+    if (!this.session) return;
+
+    const uv = this.raycastCanvas(e.clientX, e.clientY);
     if (this.cursorElement) {
       const size = this.session.ui.getCurrentSize();
       const scale = Math.max(18, size * 0.9);
@@ -294,62 +325,130 @@ export class PaintingController {
       this.cursorElement.classList.toggle('on-canvas', Boolean(uv));
     }
     if (this.brushRig && uv) {
-      const targetX = (uv.x - 0.5) * 1.45;
-      const targetY = (0.5 - uv.y) * 0.85 - 0.42;
+      const normalizedX = uv.x / this.session.paintCanvas.width;
+      const normalizedY = uv.y / this.session.paintCanvas.height;
+      const targetX = (normalizedX - 0.5) * 1.45;
+      const targetY = (0.5 - normalizedY) * 0.85 - 0.42;
       this.brushRig.position.x = THREE.MathUtils.lerp(this.brushRig.position.x, targetX, 0.42);
       this.brushRig.position.y = THREE.MathUtils.lerp(this.brushRig.position.y, targetY, 0.42);
-      this.brushRig.rotation.z = THREE.MathUtils.lerp(this.brushRig.rotation.z, (uv.x - 0.5) * 0.25, 0.35);
+      this.brushRig.rotation.z = THREE.MathUtils.lerp(this.brushRig.rotation.z, (normalizedX - 0.5) * 0.25, 0.35);
     }
 
-    if (this.isPointerDown && this.currentStrokeId) {
-      if (uv) {
-        const x = uv.x * this.session.paintCanvas.width;
-        const y = (1 - uv.y) * this.session.paintCanvas.height;
-        this.session.paintCanvas.addPoint(x, y);
-        const now = performance.now();
-        if (now - this.lastPaintSound > 110) {
-          this.lastPaintSound = now;
-          this.playPaintSound();
-        }
-      }
-    }
-  };
+    if (!this.isPointerDown || !this.currentStrokeId || !uv) return;
+    this.session.paintCanvas.addPoint(uv.x, uv.y);
+    this.bufferStrokePoint(uv);
+
+    const now = performance.now();
+    if (now - this.lastPaintSound > 110) this.playPaintSound();
+  }
 
   private handlePointerDown = (e: PointerEvent): void => {
     if (!this.session) return;
     if ((e.target as HTMLElement)?.closest?.('.painting-ui, .painting-save-dialog')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      this.scene.renderer.domElement.setPointerCapture(e.pointerId);
+      this.capturedPointerId = e.pointerId;
+    } catch { /* Capture is optional. */ }
+
     this.isPointerDown = true;
     this.currentStrokeId = uuid();
 
-    const uv = this.raycastCanvas();
+    const uv = this.raycastCanvas(e.clientX, e.clientY);
     if (!uv) return;
-
-    try {
-      (e.target as Element).setPointerCapture?.(e.pointerId);
-    } catch { /* Capture is optional. */ }
-
-    const x = uv.x * this.session.paintCanvas.width;
-    const y = (1 - uv.y) * this.session.paintCanvas.height;
 
     this.session.paintCanvas.beginStroke(this.currentStrokeId, {
       type: this.session.ui.getCurrentBrush(),
       color: this.session.ui.getCurrentColor(),
       size: this.session.ui.getCurrentSize(),
     });
-    this.session.paintCanvas.addPoint(x, y);
+    this.session.paintCanvas.addPoint(uv.x, uv.y);
+    this.strokeBatchSequence = 0;
+    this.strokeBatchPoints = [];
+    this.lastBatchPoint = null;
+    this.bufferStrokePoint(uv);
+    this.startStrokeBatchTimer();
   };
 
-  private handlePointerUp = (): void => {
+  private handlePointerUp = (e: PointerEvent): void => {
     if (!this.session) return;
+    e.preventDefault();
+    e.stopPropagation();
     this.isPointerDown = false;
-    const stroke = this.session.paintCanvas.endStroke();
-    if (stroke) this.network?.sendPaintingStroke(this.session.easelId, stroke);
+    this.session.paintCanvas.endStroke();
+    this.flushStrokeBatch(true);
     this.currentStrokeId = '';
+    this.stopStrokeBatchTimer();
+    this.releasePointerCapture(e.pointerId);
   };
 
-  private raycastCanvas(): { x: number; y: number } | null {
+  private handlePointerCancel = (e: PointerEvent): void => {
+    if (!this.session) return;
+    e.preventDefault();
+    e.stopPropagation();
+    this.isPointerDown = false;
+    this.flushStrokeBatch(true);
+    this.currentStrokeId = '';
+    this.stopStrokeBatchTimer();
+    this.releasePointerCapture(e.pointerId);
+  };
+
+  private releasePointerCapture(pointerId: number): void {
+    const canvas = this.scene.renderer.domElement;
+    try {
+      if (canvas.hasPointerCapture(pointerId)) canvas.releasePointerCapture(pointerId);
+    } catch { /* Capture is optional. */ }
+    if (this.capturedPointerId === pointerId) this.capturedPointerId = null;
+  }
+
+  private bufferStrokePoint(point: { x: number; y: number }): void {
+    if (this.lastBatchPoint) {
+      if (Math.hypot(point.x - this.lastBatchPoint.x, point.y - this.lastBatchPoint.y) < 1.25) return;
+    }
+    this.lastBatchPoint = point;
+    this.strokeBatchPoints.push([
+      Math.max(0, Math.min(1, point.x / this.session!.paintCanvas.width)),
+      Math.max(0, Math.min(1, point.y / this.session!.paintCanvas.height)),
+    ]);
+  }
+
+  private startStrokeBatchTimer(): void {
+    this.stopStrokeBatchTimer();
+    this.strokeBatchTimer = window.setInterval(() => this.flushStrokeBatch(false), 150);
+  }
+
+  private stopStrokeBatchTimer(): void {
+    if (this.strokeBatchTimer !== null) {
+      window.clearInterval(this.strokeBatchTimer);
+      this.strokeBatchTimer = null;
+    }
+  }
+
+  private flushStrokeBatch(final: boolean): void {
+    if (!this.session || !this.currentStrokeId || this.strokeBatchPoints.length === 0) return;
+    this.strokeBatchSequence += 1;
+    this.network?.sendPaintingStrokeBatch(this.session.easelId, {
+      strokeId: this.currentStrokeId,
+      sequence: this.strokeBatchSequence,
+      final,
+      brushType: this.session.ui.getCurrentBrush(),
+      color: this.session.ui.getCurrentColor(),
+      size: this.session.ui.getCurrentSize(),
+      points: this.strokeBatchPoints,
+    });
+    this.strokeBatchPoints = [];
+  }
+
+  private raycastCanvas(clientX: number, clientY: number): { x: number; y: number } | null {
     if (!this.session) return null;
 
+    const rect = this.scene.renderer.domElement.getBoundingClientRect();
+    this.pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+    this.scene.camera.updateProjectionMatrix();
+    this.scene.camera.updateMatrixWorld(true);
     this.raycaster.setFromCamera(this.pointer, this.scene.camera);
     const intersects = this.raycaster.intersectObject(this.session.easel.canvasMesh);
 
@@ -359,7 +458,10 @@ export class PaintingController {
     const uv = intersection.uv;
     if (!uv) return null;
 
-    return { x: uv.x, y: uv.y };
+    return {
+      x: uv.x * this.session.paintCanvas.width,
+      y: (1 - uv.y) * this.session.paintCanvas.height,
+    };
   }
 
   private setBrushColor(color: string): void {
@@ -387,17 +489,22 @@ export class PaintingController {
 
   private undo(): void {
     if (!this.session) return;
+    this.flushStrokeBatch(true);
     this.session.paintCanvas.undo();
+    this.network?.sendPaintingUndo(this.session.easelId);
   }
 
   private clear(): void {
     if (!this.session) return;
+    this.flushStrokeBatch(true);
     this.session.paintCanvas.clear();
+    this.network?.sendPaintingClear(this.session.easelId);
   }
 
   private saveDialog(): void {
     if (!this.session) return;
 
+    this.flushStrokeBatch(true);
     this.session.mode = 'saving';
     this.galleryUI.show({
       onConfirm: (title) => this.confirmSave(title),
@@ -405,22 +512,21 @@ export class PaintingController {
     });
   }
 
-  private confirmSave(title: string): void {
-    if (!this.session) return;
+  private async confirmSave(title: string): Promise<void> {
+    const session = this.session;
+    if (!session) throw new Error('The painting session has ended.');
+    if (!this.saveHandler) throw new Error('Join a game room before saving a painting.');
 
-    const painting = {
-      id: uuid(),
-      title: title || 'Untitled',
-      author: this.playerName,
-      imageData: this.session.paintCanvas.getImage(),
-      timestamp: Date.now(),
-      strokes: this.session.paintCanvas.getStrokes(),
-    };
-
-    this.storage.save(painting);
-    this.session.mode = 'painting';
-    console.log('Painting saved:', painting.title);
-    window.dispatchEvent(new CustomEvent('painting:saved', { detail: { title: painting.title } }));
+    session.mode = 'saving';
+    try {
+      const painting = await this.saveHandler(title || 'Untitled', session.paintCanvas.getImage());
+      if (this.session === session) session.mode = 'painting';
+      console.log('Painting saved:', painting.title);
+      window.dispatchEvent(new CustomEvent('painting:saved', { detail: { title: painting.title, painting } }));
+    } catch (error) {
+      if (this.session === session) session.mode = 'painting';
+      throw error;
+    }
   }
 
   private cancelSave(): void {
@@ -431,15 +537,18 @@ export class PaintingController {
   exitPainting(): void {
     if (!this.session) return;
 
+    const easelId = this.session.easelId;
+    this.session.easel.standMesh.visible = true;
     this.removeInput();
     this.galleryUI.hide();
-    this.network?.sendPaintingClose(this.session.easelId);
+    this.network?.sendPaintingClose(easelId);
     this.session.ui.dispose();
     this.scene.exitPaintingCamera();
     this.scene.setAvatarPainting(this.ownerPlayerId || this.playerName, false);
     this.disposeFirstPersonProps();
     document.body.classList.remove('painting-active');
     document.querySelector<HTMLElement>('#hud')?.classList.remove('painting-hidden');
+    this.easelManager.removeEasel(easelId);
 
     this.session = null;
     this.onModeChange?.(null);

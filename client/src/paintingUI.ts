@@ -47,6 +47,9 @@ export class PaintingUI {
   private onClear?: () => void;
   private onSave?: () => void;
   private onClose?: () => void;
+  private readonly handleEscape = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') this.onClose?.();
+  };
 
   constructor() {
     this.root = document.createElement('div');
@@ -61,6 +64,7 @@ export class PaintingUI {
         <button class="brush-btn" data-brush="round" type="button"><span>●</span><b>Round</b></button>
         <button class="brush-btn" data-brush="soft" type="button"><span>◐</span><b>Soft</b></button>
         <button class="brush-btn" data-brush="flat" type="button"><span>▭</span><b>Flat</b></button>
+        <button class="brush-btn" data-brush="eraser" type="button"><span>⌫</span><b>Eraser</b></button>
       </aside>
       <aside class="painting-size-panel" aria-label="Brush size">
         <div class="size-preview"><span></span></div>
@@ -133,9 +137,7 @@ export class PaintingUI {
     this.saveButton.addEventListener('click', () => this.onSave?.());
     this.closeButton.addEventListener('click', () => this.onClose?.());
 
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.onClose?.();
-    });
+    document.addEventListener('keydown', this.handleEscape);
   }
 
   private selectBrush(brush: BrushType): void {
@@ -189,6 +191,7 @@ export class PaintingUI {
   }
 
   dispose(): void {
+    document.removeEventListener('keydown', this.handleEscape);
     this.root.remove();
   }
 }
@@ -201,7 +204,7 @@ export class PaintingGalleryUI {
   private titleInput: HTMLInputElement;
   private saveConfirmButton: HTMLButtonElement;
   private saveCancelButton: HTMLButtonElement;
-  private onSaveConfirm?: (title: string) => void;
+  private onSaveConfirm?: (title: string) => Promise<void> | void;
   private onSaveCancel?: () => void;
 
   constructor() {
@@ -212,9 +215,10 @@ export class PaintingGalleryUI {
       <div class="painting-save-modal">
         <div class="painting-save-title">Save Painting</div>
         <input type="text" class="painting-save-input" placeholder="Painting name (optional)" maxlength="50" />
+        <div class="painting-save-error" role="status" aria-live="polite"></div>
         <div class="painting-save-buttons">
-          <button class="painting-save-confirm">Save</button>
-          <button class="painting-save-cancel">Cancel</button>
+          <button class="painting-save-confirm" type="button">Save</button>
+          <button class="painting-save-cancel" type="button">Cancel</button>
         </div>
       </div>
     `;
@@ -223,10 +227,24 @@ export class PaintingGalleryUI {
     this.titleInput = this.root.querySelector<HTMLInputElement>('.painting-save-input')!;
     this.saveConfirmButton = this.root.querySelector<HTMLButtonElement>('.painting-save-confirm')!;
     this.saveCancelButton = this.root.querySelector<HTMLButtonElement>('.painting-save-cancel')!;
+    const errorMessage = this.root.querySelector<HTMLElement>('.painting-save-error')!;
 
-    this.saveConfirmButton.addEventListener('click', () => {
-      this.onSaveConfirm?.(this.titleInput.value.trim());
-      this.hide();
+    this.saveConfirmButton.addEventListener('click', async () => {
+      if (!this.onSaveConfirm) return;
+      this.saveConfirmButton.disabled = true;
+      this.saveCancelButton.disabled = true;
+      this.saveConfirmButton.textContent = 'Saving...';
+      errorMessage.textContent = '';
+      try {
+        await this.onSaveConfirm(this.titleInput.value.trim());
+        this.hide();
+      } catch (error) {
+        errorMessage.textContent = error instanceof Error ? error.message : 'The painting could not be saved.';
+      } finally {
+        this.saveConfirmButton.disabled = false;
+        this.saveCancelButton.disabled = false;
+        this.saveConfirmButton.textContent = 'Save';
+      }
     });
 
     this.saveCancelButton.addEventListener('click', () => {
@@ -235,10 +253,11 @@ export class PaintingGalleryUI {
     });
   }
 
-  show(callbacks: { onConfirm: (title: string) => void; onCancel: () => void }): void {
+  show(callbacks: { onConfirm: (title: string) => Promise<void> | void; onCancel: () => void }): void {
     this.onSaveConfirm = callbacks.onConfirm;
     this.onSaveCancel = callbacks.onCancel;
     this.titleInput.value = '';
+    this.root.querySelector<HTMLElement>('.painting-save-error')!.textContent = '';
     this.root.style.display = 'flex';
     this.titleInput.focus();
   }

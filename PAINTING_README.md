@@ -2,7 +2,7 @@
 
 ## Quick Summary
 
-A complete, production-ready painting system for Mengai that allows players to create digital artwork in-game. Players can open an easel anywhere, paint with 3 brush types and 11 colors, undo/clear strokes, and save their paintings.
+A painting system for Mengai that lets players create artwork at an easel, save it to the server, browse it in their Backpack, and hold it in-world.
 
 **Status**: ✅ Core implementation complete and ready for integration  
 **Lines of Code**: 912 (across 6 modules)  
@@ -48,7 +48,8 @@ client/src/style.css         (+240 lines) - Painting UI styling
 - ✅ **Undo**: Up to 50 strokes can be undone
 - ✅ **Clear**: Reset canvas with confirmation
 - ✅ **Save**: Store paintings with title, author, timestamp, and PNG export
-- ✅ **Persistence**: localStorage backend (server integration ready)
+- ✅ **Persistence**: Server-side JSON store at `server/data/painting-data.json`
+- ✅ **Backpack Gallery**: Browse saved paintings, view them, or hold them in the game
 - ✅ **World Integration**: Easel stays in world for other players to view
 - ✅ **Mobile**: Touch-friendly UI with safe area support
 
@@ -168,8 +169,7 @@ Manual browser testing checklist in **PAINTING_IMPLEMENTATION.md** (Testing Chec
 - No multiplayer stroke sync (architecture ready for future)
 - No first-person camera mode
 - No hand/brush animation
-- No gallery UI (paintings stored, not browsable)
-- No painting display in world (shows on easel only)
+- Saved paintings are not yet mountable as permanent world decor
 - No pressure sensitivity
 - No audio feedback
 

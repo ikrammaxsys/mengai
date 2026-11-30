@@ -21,10 +21,13 @@ export interface EaselSnapshot {
 /** Procedurally generates and manages 3D easel meshes. */
 export class EaselMesh {
   private group = new THREE.Group();
+  private standGroup = new THREE.Group();
 
   constructor(config: { x: number; z: number; facing: number } = { x: 0, z: 0, facing: 0 }) {
     this.group.position.set(config.x, 0, config.z);
     this.group.rotation.y = config.facing;
+    this.standGroup.name = 'painting-easel-stand';
+    this.group.add(this.standGroup);
     this.buildEasel();
   }
 
@@ -35,42 +38,80 @@ export class EaselMesh {
       linen: new THREE.MeshStandardMaterial({ color: '#f9f7f1', roughness: 0.95, flatShading: true }),
     };
 
-    // Left leg
-    const leftLeg = new THREE.Mesh(
-      new THREE.BoxGeometry(0.08, 1.2, 0.08),
-      materials.wood
-    );
-    leftLeg.position.set(-0.35, 0.6, 0.3);
-    leftLeg.castShadow = true;
-    leftLeg.receiveShadow = true;
-    this.group.add(leftLeg);
+    const addStandBeam = (
+      name: string,
+      bottom: THREE.Vector3,
+      top: THREE.Vector3,
+      thickness = 0.08,
+    ): THREE.Mesh => {
+      const direction = top.clone().sub(bottom);
+      const length = direction.length();
+      const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(thickness, length, thickness),
+        materials.wood,
+      );
+      beam.name = name;
+      beam.position.copy(bottom).add(top).multiplyScalar(0.5);
+      beam.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0, 1, 0),
+        direction.normalize(),
+      );
+      beam.castShadow = true;
+      beam.receiveShadow = true;
+      this.standGroup.add(beam);
+      return beam;
+    };
 
-    // Right leg
-    const rightLeg = leftLeg.clone();
-    rightLeg.position.x = 0.35;
-    rightLeg.castShadow = true;
-    rightLeg.receiveShadow = true;
-    this.group.add(rightLeg);
+    // Front legs lean slightly away from the board and end at ground level.
+    addStandBeam(
+      'easel-front-leg-left',
+      new THREE.Vector3(-0.35, 0, 0.12),
+      new THREE.Vector3(-0.35, 1.2, -0.02),
+    );
+    addStandBeam(
+      'easel-front-leg-right',
+      new THREE.Vector3(0.35, 0, 0.12),
+      new THREE.Vector3(0.35, 1.2, -0.02),
+    );
 
     // Cross brace (back)
     const brace = new THREE.Mesh(
       new THREE.BoxGeometry(0.08, 0.08, 0.6),
       materials.wood
     );
-    brace.position.set(0, 0.5, 0.15);
+    brace.position.set(0, 0.5, -0.05);
     brace.castShadow = true;
     brace.receiveShadow = true;
-    this.group.add(brace);
+    this.standGroup.add(brace);
+
+    // Horizontal brace between the two front legs.
+    const frontBrace = new THREE.Mesh(
+      new THREE.BoxGeometry(0.62, 0.08, 0.08),
+      materials.wood,
+    );
+    frontBrace.name = 'easel-front-horizontal-brace';
+    frontBrace.position.set(0, 0.32, 0.02);
+    frontBrace.castShadow = true;
+    frontBrace.receiveShadow = true;
+    this.standGroup.add(frontBrace);
+
+    // Rear tripod leg: attached at roughly 65% of the board height and
+    // reaches the ground behind the easel.
+    addStandBeam(
+      'easel-rear-leg',
+      new THREE.Vector3(0, 0, -0.58),
+      new THREE.Vector3(0, 1.18, -0.02),
+    );
 
     // Top horizontal beam
     const topBeam = new THREE.Mesh(
       new THREE.BoxGeometry(0.8, 0.08, 0.08),
       materials.wood
     );
-    topBeam.position.set(0, 1.3, 0.1);
+    topBeam.position.set(0, 1.3, -0.02);
     topBeam.castShadow = true;
     topBeam.receiveShadow = true;
-    this.group.add(topBeam);
+    this.standGroup.add(topBeam);
 
     // Canvas frame
     const frameThickness = 0.04;
@@ -125,15 +166,22 @@ export class EaselMesh {
       metalness: 0,
       flatShading: true,
       side: THREE.DoubleSide,
+      transparent: false,
+      depthWrite: true,
+      depthTest: true,
     });
+    canvasMaterial.depthTest = true;
+    canvasMaterial.depthWrite = true;
+    canvasMaterial.transparent = false;
 
     const canvasMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(EASEL_CONFIG.canvasWidth, EASEL_CONFIG.canvasHeight),
       canvasMaterial
     );
-    canvasMesh.position.set(0, EASEL_CONFIG.canvasHeight / 2 + 0.4, EASEL_CONFIG.canvasOffsetZ + 0.025);
+    canvasMesh.position.set(0, EASEL_CONFIG.canvasHeight / 2 + 0.4, EASEL_CONFIG.canvasOffsetZ + 0.035);
     canvasMesh.castShadow = true;
     canvasMesh.receiveShadow = true;
+    canvasMesh.renderOrder = 10;
     this.group.add(canvasMesh);
 
     return canvasMesh;
@@ -141,6 +189,10 @@ export class EaselMesh {
 
   getGroup(): THREE.Group {
     return this.group;
+  }
+
+  getStandGroup(): THREE.Group {
+    return this.standGroup;
   }
 
   dispose(): void {

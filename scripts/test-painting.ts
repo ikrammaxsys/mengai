@@ -26,7 +26,7 @@ if (EASEL_CONFIG.canvasWidth <= 0 || EASEL_CONFIG.canvasHeight <= 0) {
 
 // Test 3: BrushType
 console.log('\n3. Brush types...');
-const validBrushes = ['round', 'soft', 'flat'];
+const validBrushes = ['round', 'soft', 'flat', 'eraser'];
 console.log(`   ✓ Valid brush types: ${validBrushes.join(', ')}`);
 
 // Test 4: Painting storage factory

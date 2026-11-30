@@ -29,7 +29,8 @@ A **complete, modular painting system** for Mengai that allows players to:
 | `easelMesh.ts` | 3D easel model (procedural low-poly) | 127 |
 | `easelManager.ts` | Placement, collision detection, lifecycle | 109 |
 | `paintingUI.ts` | Control panel, palette, dialogs | 226 |
-| `paintingStorage.ts` | Persistence layer (localStorage) | 78 |
+| `paintingStorage.ts` | Legacy browser-local storage helper | 78 |
+| `server/src/paintingPersistence.ts` | Server JSON persistence for saved paintings | — |
 | `paintingMode.ts` | Master controller & orchestration | 205 |
 
 ### Documentation (5 guides, 46 KB)
@@ -75,7 +76,8 @@ A **complete, modular painting system** for Mengai that allows players to:
 - Save paintings with optional title
 - Auto-generated author name, timestamp
 - PNG image export
-- localStorage backend (server integration ready)
+- Server JSON backend (`server/data/painting-data.json`)
+- Backpack gallery with view and hold actions
 
 ✅ **World Integration**
 - Easel placed 3m in front of player, facing player
@@ -224,7 +226,7 @@ These are intentional design decisions, not bugs:
 | No multiplayer sync | Server integration needs specification | Phase 2 |
 | No first-person view | Optional UX enhancement | Phase 2 |
 | No hand animation | Low priority (cosmetic) | Phase 3 |
-| No gallery UI | Can save, but no browsing yet | Phase 2 |
+| No permanent display | Paintings can be viewed and held, but not mounted as world decor | Future |
 | No painting display | Shows on easel only | Phase 3 |
 | No pressure sensitivity | Not needed for touch | Optional |
 | No eraser tool | Undo covers most use cases | Phase 3 |
@@ -257,8 +259,7 @@ These are intentional design decisions, not bugs:
 
 ### Short-term (1-2 weeks)
 1. Add multiplayer stroke synchronization
-2. Implement gallery UI for browsing saved paintings
-3. Add "Display Painting" action to show saved work in world
+2. Add "Display Painting" action to mount saved work in the world
 
 ### Medium-term (1 month)
 1. First-person camera mode during painting
@@ -394,7 +395,7 @@ See step-by-step guide: `PAINTING_INTEGRATION.md`
 
 **You now have a production-ready painting system ready to integrate into Mengai.** All code is complete, tested, documented, and follows game conventions. Integration takes ~15 minutes using the step-by-step guide.
 
-The modular architecture makes it easy to extend with multiplayer, gallery UI, and advanced features in future phases.
+The modular architecture supports future permanent displays and additional social painting features.
 
 **Start with**: `PAINTING_README.md` → `PAINTING_INTEGRATION.md` → build & test
 

@@ -15,6 +15,7 @@ import { RESUME_GRACE_MS, Rooms } from './rooms.js';
 import { rollSpecies, rollWeight } from './fishing.js';
 import type { CatchEntry, FastestSlayerRecord, JukeboxTrack, Player, PlayerSnapshot, Room } from './types.js';
 import { InMemoryInventoryStore, type CatchRecord, type InventoryStore } from './inventory.js';
+import { JsonPaintingStore } from './paintingPersistence.js';
 import { awardChickenScore, chickenSnapshots, hitChickenAt, updateChickenFlock } from './chickens.js';
 import { CHICKEN_CONFIG } from '../../shared/chickenConfig.js';
 import { JsonGameDataStore, type PersistentGameDataStore } from './persistence.js';
@@ -48,6 +49,8 @@ const YT_DLP = process.env.YT_DLP_PATH || 'yt-dlp';
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 const YT_DLP_JS_RUNTIME = process.env.YT_DLP_JS_RUNTIME?.trim() || 'deno:/home/ec2-user/.deno/bin/deno';
 const YT_DLP_COOKIES_PATH = process.env.YT_DLP_COOKIES_PATH?.trim() || '/opt/mengai-dev/secrets/youtube-cookies.txt';
+const PAINTING_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const PAINTING_MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
 const BROADCAST_WEBHOOK_URL = process.env.MENGAI_BROADCAST_WEBHOOK_URL?.trim()
   || 'https://n8n.azhamrosli.com/webhook/e4b5cd63-1583-4926-93d2-3874fabea2bd';
 let audioToolsAvailable = false;
@@ -62,6 +65,19 @@ const server = createServer((request, response) => {
   }
   if (request.method === 'POST' && pathname === '/api/theater/upload') {
     void uploadTheaterPdf(request, response, requestUrl);
+    return;
+  }
+  if (request.method === 'GET' && pathname === '/api/paintings') {
+    void listPlayerPaintings(request, response, requestUrl);
+    return;
+  }
+  if (request.method === 'POST' && pathname === '/api/paintings') {
+    void uploadPainting(request, response, requestUrl);
+    return;
+  }
+  const paintingImageMatch = /^\/api\/paintings\/([0-9a-f-]{36})\.png$/i.exec(pathname);
+  if (request.method === 'GET' && paintingImageMatch) {
+    void servePaintingImage(response, paintingImageMatch[1]);
     return;
   }
   const theaterFileMatch = /^\/api\/theater\/files\/([0-9a-f-]{36})\.pdf$/i.exec(pathname);
@@ -128,6 +144,7 @@ const playerBowlingParties = new Map<string, string>();
 const dragonCatchCooldowns = new Map<string, number>();
 const inventoryStore: InventoryStore = new InMemoryInventoryStore();
 const persistentData: PersistentGameDataStore = new JsonGameDataStore();
+const paintingStore = new JsonPaintingStore();
 const memberships = new Map<WebSocket, { roomId: string; playerId: string }>();
 const aliveSockets = new WeakSet<WebSocket>();
 const missedHeartbeats = new WeakMap<WebSocket, number>();
@@ -176,6 +193,127 @@ async function sendBroadcastWebhook(playerName: string, message: string, extras:
   } catch (error) {
     console.warn('[broadcast] Webhook request failed:', error instanceof Error ? error.message : error);
   }
+}
+
+function authorizedPaintingPlayer(request: import('node:http').IncomingMessage, requestUrl: URL) {
+  const roomId = requestUrl.searchParams.get('room')?.trim() ?? '';
+  const token = /^Bearer (.+)$/.exec(request.headers.authorization ?? '')?.[1];
+  const room = rooms.getRoom(roomId);
+  const player = token ? rooms.findPlayerByResumeToken(roomId, token) : undefined;
+  return room && player?.disconnectedAt === null ? { room, player } : null;
+}
+
+function listPlayerPaintings(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, requestUrl: URL): void {
+  const authorized = authorizedPaintingPlayer(request, requestUrl);
+  if (!authorized) {
+    jsonResponse(response, 403, { error: 'Join the game room before viewing saved paintings.' });
+    return;
+  }
+  jsonResponse(response, 200, { items: paintingStore.list(authorized.room.id, authorized.player.name) });
+}
+
+async function uploadPainting(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, requestUrl: URL): Promise<void> {
+  const authorized = authorizedPaintingPlayer(request, requestUrl);
+  if (!authorized) {
+    request.resume();
+    jsonResponse(response, 403, { error: 'Join the game room before saving a painting.' });
+    return;
+  }
+  if ((request.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase() !== 'application/json') {
+    request.resume();
+    jsonResponse(response, 415, { error: 'Painting uploads must be JSON.' });
+    return;
+  }
+  const contentLength = Number(request.headers['content-length']);
+  if (Number.isFinite(contentLength) && contentLength > PAINTING_MAX_UPLOAD_BYTES) {
+    request.resume();
+    jsonResponse(response, 413, { error: 'Painting images are limited to 4 MB.' });
+    return;
+  }
+
+  const chunks: Buffer[] = [];
+  let byteLength = 0;
+  try {
+    for await (const chunk of request) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      byteLength += buffer.length;
+      if (byteLength > PAINTING_MAX_UPLOAD_BYTES) {
+        request.resume();
+        jsonResponse(response, 413, { error: 'Painting images are limited to 4 MB.' });
+        return;
+      }
+      chunks.push(buffer);
+    }
+
+    let payload: unknown;
+    try {
+      payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    } catch {
+      jsonResponse(response, 400, { error: 'The painting upload is not valid JSON.' });
+      return;
+    }
+    if (!payload || typeof payload !== 'object') {
+      jsonResponse(response, 400, { error: 'The painting upload is missing its data.' });
+      return;
+    }
+    const body = payload as { title?: unknown; imageData?: unknown };
+    if (typeof body.title !== 'string' || body.title.length > 50) {
+      jsonResponse(response, 400, { error: 'Painting titles must be 50 characters or fewer.' });
+      return;
+    }
+    if (typeof body.imageData !== 'string') {
+      jsonResponse(response, 400, { error: 'The painting image is missing.' });
+      return;
+    }
+    const imageMatch = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(body.imageData);
+    if (!imageMatch || imageMatch[1].length % 4 !== 0) {
+      jsonResponse(response, 400, { error: 'The painting image must be a PNG.' });
+      return;
+    }
+    const imageBytes = Buffer.from(imageMatch[1], 'base64');
+    if (imageBytes.length > PAINTING_MAX_IMAGE_BYTES) {
+      jsonResponse(response, 413, { error: 'Painting images are limited to 4 MB.' });
+      return;
+    }
+    if (imageBytes.length < 8 || !imageBytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+      jsonResponse(response, 400, { error: 'The painting image is not a valid PNG.' });
+      return;
+    }
+
+    const current = authorizedPaintingPlayer(request, requestUrl);
+    if (!current || current.player.id !== authorized.player.id) {
+      jsonResponse(response, 403, { error: 'Your game session ended before the painting was saved.' });
+      return;
+    }
+    const painting = await paintingStore.save(current.room.id, current.player.name, body.title, body.imageData);
+    jsonResponse(response, 201, { painting });
+  } catch (error) {
+    if (!response.headersSent) jsonResponse(response, 500, { error: 'The painting could not be saved. Please try again.' });
+    console.error('[paintings] Save failed:', error);
+  }
+}
+
+function servePaintingImage(response: import('node:http').ServerResponse, paintingId: string): void {
+  const imageData = paintingStore.getImageData(paintingId);
+  if (!imageData) {
+    response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    response.end('Painting not found');
+    return;
+  }
+  const base64 = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(imageData)?.[1];
+  if (!base64) {
+    response.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+    response.end('Painting image is invalid');
+    return;
+  }
+  const image = Buffer.from(base64, 'base64');
+  response.writeHead(200, {
+    'Content-Type': 'image/png',
+    'Content-Length': image.length,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  response.end(image);
 }
 
 async function uploadTheaterPdf(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, requestUrl: URL): Promise<void> {
@@ -832,6 +970,12 @@ function clearHeldFish(room: Room, player: Player): void {
   broadcast(room, { type: 'player_holding', playerId: player.id, fish: null });
 }
 
+function clearHeldPainting(room: Room, player: Player): void {
+  if (!player.holdingPainting) return;
+  player.holdingPainting = null;
+  broadcast(room, { type: 'player_holding_painting', playerId: player.id, painting: null });
+}
+
 function heldFishRecord(item: CatchRecord): CatchRecord {
   return { catchId: item.catchId, species: item.species, rarity: item.rarity, weightKg: item.weightKg, caughtAt: item.caughtAt };
 }
@@ -1356,6 +1500,10 @@ wss.on('connection', (socket) => {
         const restored = inventory.find((item) => item.catchId === player.resumeHoldingCatchId);
         player.holdingFish = restored ? heldFishRecord(restored) : null;
         player.resumeHoldingCatchId = null;
+      }
+      if (player.resumeHoldingPaintingId) {
+        player.holdingPainting = paintingStore.get(roomId, player.name, player.resumeHoldingPaintingId);
+        player.resumeHoldingPaintingId = null;
       }
       send(socket, roomSnapshot(room, player));
       send(socket, jukeboxState(room));
@@ -1907,7 +2055,7 @@ wss.on('connection', (socket) => {
       const easelId = typeof message.easelId === 'string' ? message.easelId : '';
       const stroke = message.stroke as {
         id: string;
-        brushType: 'round' | 'soft' | 'flat';
+        brushType: 'round' | 'soft' | 'flat' | 'eraser';
         color: string;
         size: number;
         points: Array<{ x: number; y: number; timestamp: number }>;
@@ -1915,7 +2063,7 @@ wss.on('connection', (socket) => {
       } | undefined;
       if (!player.painting || player.painting.easelId !== easelId || !stroke) return;
       if (typeof stroke.id !== 'string' || !Array.isArray(stroke.points) || stroke.points.length < 1 || stroke.points.length > 500) return;
-      if (!['round', 'soft', 'flat'].includes(stroke.brushType)) return;
+      if (!['round', 'soft', 'flat', 'eraser'].includes(stroke.brushType)) return;
       if (typeof stroke.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(stroke.color)) return;
       const size = Number(stroke.size);
       if (!Number.isFinite(size) || size < 4 || size > 24) return;
@@ -1935,6 +2083,77 @@ wss.on('connection', (socket) => {
       });
       if (player.painting.strokes.length > 200) player.painting.strokes.shift();
       broadcast(room, { type: 'painting:state', playerId: player.id, painting: player.painting });
+      return;
+    }
+
+    if (message.type === 'painting:stroke_batch') {
+      const easelId = typeof message.easelId === 'string' ? message.easelId : '';
+      const batch = message.batch as {
+        strokeId: string;
+        sequence: number;
+        final: boolean;
+        brushType: 'round' | 'soft' | 'flat' | 'eraser';
+        color: string;
+        size: number;
+        points: Array<[number, number]>;
+      } | undefined;
+      if (!player.painting || player.painting.easelId !== easelId || !batch) return;
+      if (typeof batch.strokeId !== 'string' || batch.strokeId.length > 80) return;
+      if (!Number.isSafeInteger(batch.sequence) || batch.sequence < 0) return;
+      if (!['round', 'soft', 'flat', 'eraser'].includes(batch.brushType)) return;
+      if (typeof batch.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(batch.color)) return;
+      const size = Number(batch.size);
+      if (!Number.isFinite(size) || size < 4 || size > 24) return;
+      if (!Array.isArray(batch.points) || batch.points.length < 1 || batch.points.length > 64) return;
+
+      const points = batch.points.slice(0, 64).map(([nx, ny]) => ({
+        x: Math.max(0, Math.min(1024, Number(nx) * 1024)),
+        y: Math.max(0, Math.min(768, Number(ny) * 768)),
+        timestamp: Date.now(),
+      })).filter((point) => Number.isFinite(point.x) && Number.isFinite(point.y));
+      if (!points.length) return;
+
+      const strokeId = batch.strokeId;
+      let stroke = player.painting.strokes.find((item) => item.id === strokeId);
+      if (!stroke) {
+        stroke = {
+          id: strokeId,
+          brushType: batch.brushType,
+          color: batch.color,
+          size,
+          points,
+          startTime: Date.now(),
+        };
+        player.painting.strokes.push(stroke);
+      } else {
+        const existingCount = stroke.points.length;
+        for (const point of points) {
+          const previous = stroke.points[stroke.points.length - 1];
+          if (!previous || Math.abs(previous.x - point.x) >= 0.5 || Math.abs(previous.y - point.y) >= 0.5) {
+            stroke.points.push(point);
+          }
+        }
+        if (stroke.points.length > 500) stroke.points.splice(0, stroke.points.length - 500);
+        if (stroke.points.length === existingCount) return;
+      }
+      if (player.painting.strokes.length > 200) player.painting.strokes.shift();
+      broadcast(room, { type: 'painting:state', playerId: player.id, painting: player.painting });
+      return;
+    }
+
+    if (message.type === 'painting:undo') {
+      const painting = player.painting;
+      if (!painting || painting.easelId !== message.easelId) return;
+      painting.strokes.pop();
+      broadcast(room, { type: 'painting:state', playerId: player.id, painting });
+      return;
+    }
+
+    if (message.type === 'painting:clear') {
+      const painting = player.painting;
+      if (!painting || painting.easelId !== message.easelId) return;
+      painting.strokes = [];
+      broadcast(room, { type: 'painting:state', playerId: player.id, painting });
       return;
     }
 
@@ -2066,11 +2285,36 @@ wss.on('connection', (socket) => {
       const stone = room.stones.get(stoneId);
       if (!stone || stone.state !== 'ground' || Math.hypot(stone.x - player.x, stone.z - player.z) > FISH_CONFIG.stones.pickupRange) return;
       clearHeldFish(room, player);
+      clearHeldPainting(room, player);
       stone.state = 'carried';
       stone.carriedBy = player.id;
       player.carryingStoneId = stone.id;
       stone.chickenHitId = null;
       broadcast(room, { type: 'stone_picked', stoneId: stone.id, playerId: player.id });
+      return;
+    }
+
+    if (message.type === 'hold_painting') {
+      const paintingId = typeof message.paintingId === 'string' ? message.paintingId : null;
+      if (paintingId === null) {
+        player.resumeHoldingPaintingId = null;
+        clearHeldPainting(room, player);
+        return;
+      }
+      if (player.carryingStoneId) {
+        send(socket, { type: 'notice', message: 'Throw the stone first.' });
+        return;
+      }
+      const painting = paintingStore.get(membership.roomId, player.name, paintingId);
+      if (!painting) {
+        send(socket, { type: 'notice', message: 'That painting is no longer in your Backpack.' });
+        return;
+      }
+      player.resumeHoldingCatchId = null;
+      player.resumeHoldingPaintingId = null;
+      clearHeldFish(room, player);
+      player.holdingPainting = painting;
+      broadcast(room, { type: 'player_holding_painting', playerId: player.id, painting });
       return;
     }
 
@@ -2105,6 +2349,8 @@ wss.on('connection', (socket) => {
       const item = inventoryStore.list(player.id).find((record) => record.catchId === catchId);
       if (!item) return;
       player.resumeHoldingCatchId = null;
+      player.resumeHoldingPaintingId = null;
+      clearHeldPainting(room, player);
       player.holdingFish = heldFishRecord(item);
       broadcast(room, { type: 'player_holding', playerId: player.id, fish: player.holdingFish });
       return;
@@ -2340,6 +2586,11 @@ wss.on('connection', (socket) => {
         departing.holdingFish = null;
         if (existingRoom) broadcast(existingRoom, { type: 'player_holding', playerId: departing.id, fish: null }, socket);
       }
+      if (departing.holdingPainting) {
+        departing.resumeHoldingPaintingId = departing.holdingPainting.id;
+        departing.holdingPainting = null;
+        if (existingRoom) broadcast(existingRoom, { type: 'player_holding_painting', playerId: departing.id, painting: null }, socket);
+      }
       clearFishing(departing);
       departing.moving = false; departing.velocityX = 0; departing.velocityZ = 0;
       departing.disconnectedAt = Date.now();
@@ -2566,7 +2817,7 @@ setInterval(() => {
   }
 }, 1000);
 
-await persistentData.load();
+await Promise.all([persistentData.load(), paintingStore.load()]);
 await mkdir(JUKEBOX_CACHE_DIR, { recursive: true });
 await rm(THEATER_DIR, { recursive: true, force: true });
 await mkdir(THEATER_DIR, { recursive: true });

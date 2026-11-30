@@ -35,12 +35,10 @@ This document describes the painting easel feature added to Mengai. Players can 
    - `PaintingGalleryUI`: Save dialog with title input
    - Styled to match game aesthetic, touch-friendly on mobile
 
-5. **`client/src/paintingStorage.ts`** (2.6KB)
-   - `PaintingStorage`: Client-side painting persistence
-   - localStorage backend (can be extended to server)
-   - Save/delete/retrieve painting records
-   - Export as JSON or PNG download
-   - Paintings include: id, title, author, imageData, timestamp, strokes
+5. **`server/src/paintingPersistence.ts`**
+   - `JsonPaintingStore`: Persists each player's saved paintings in `server/data/painting-data.json`
+   - Stores PNG data with title, author, and save timestamp; limits uploads to 4 MB per image
+   - The client uses authenticated HTTP requests for image uploads and gallery reads
 
 6. **`client/src/paintingMode.ts`** (6.7KB)
    - `PaintingController`: Orchestrates the entire painting flow
@@ -66,7 +64,7 @@ This document describes the painting easel feature added to Mengai. Players can 
 - **Scene**: Easels added to Three.js scene with proper shadow/lighting
 - **Camera**: Normal follow camera used; first-person view could be added as future enhancement
 - **Network**: Stroke sync layer stubbed but not implemented (ready for multiplayer)
-- **Persistence**: localStorage for now; server integration straightforward
+- **Persistence**: server-side JSON store; paintings are scoped to room and player name
 
 ### Data Flow
 
@@ -78,7 +76,8 @@ This document describes the painting easel feature added to Mengai. Players can 
 6. `PaintCanvas.addPoint()` accumulates points into current stroke
 7. On pointer up, `endStroke()` rasterizes to texture, texture marked dirty
 8. UI controls: color/brush/size update `PaintCanvas` state
-9. Save → `PaintingGalleryUI` dialog → confirmed title → `PaintingStorage.save()`
+9. Save → `PaintingGalleryUI` dialog → authenticated upload → `painting-data.json`
+10. Backpack → Paintings tab → view the saved image or hold it in-world
 10. Close → cleanup, easel remains in world (can be viewed by other players)
 
 ### Multiplayer (Stub)
@@ -107,13 +106,14 @@ This document describes the painting easel feature added to Mengai. Players can 
    - **Size**: Drag slider or type value (2–20px)
    - **Undo**: Click ↶ to undo last stroke
    - **Clear**: Click 🗑, confirm dialog
-   - **Save**: Click 💾, enter optional title, confirms to localStorage
+   - **Save**: Click Save, enter an optional title, and wait for server confirmation
+   - **View/Hold**: Open Backpack → Paintings, then choose View or Hold
    - **Close**: Click ✕ or press Esc to exit
 
 4. **Result**: 
    - Easel persists in world (others can see it)
-   - Painting saved to browser's localStorage
-   - Can be re-opened from gallery (future feature)
+   - Painting is saved by the server and remains available after reconnecting
+   - Held paintings appear in the player's hand and can be viewed by other players
 
 ### For Developers
 
@@ -186,7 +186,7 @@ All settings are in constants at the top of relevant files:
 - [x] Close button/Esc exits painting mode
 
 ### Persistence
-- [x] Paintings saved to localStorage
+- [x] Paintings persist on the server and appear in the Backpack gallery
 - [x] Metadata captured (title, author, timestamp)
 - [x] PNG export via `canvas.toDataURL()`
 - [x] Stroke data stored (for future replay)
@@ -217,23 +217,19 @@ All settings are in constants at the top of relevant files:
 1. **No multiplayer sync** — Strokes not sent to other players yet
 2. **No first-person view** — Uses normal camera (can add smooth transition)
 3. **No hand/brush animation** — Could show painter's hand with brush in first person
-4. **No gallery UI** — Saved paintings in localStorage; no browse/reopen UI
-5. **No painting sharing** — Could place saved paintings in world for others to view
+4. **No permanent display placement** — Paintings can be held, but not mounted as world decor
 6. **No pressure sensitivity** — Mouse and touch treated same
 7. **Single easel per player** — Enforced; could allow multiple
 8. **No painting naming conflict** — Titles aren't unique
-9. **No server persistence** — Paintings only in browser storage
 10. **No audio** — Could add paint/brush sounds
 
 ### Potential Extensions
-- [ ] "Gallery" panel showing thumbnails of saved paintings
-- [ ] "Display Painting" action to show saved painting on easel
+- [ ] "Display Painting" action to mount saved work on an easel
 - [ ] First-person camera transition (ease over 0.4–0.6s)
 - [ ] Hand/arm mesh in first-person with brush animation
 - [ ] Live stroke sync for other players nearby
 - [ ] Painting rewind/replay animation
 - [ ] Painting comments/reactions
-- [ ] Server-side storage with sharing
 - [ ] Brush pressure from stylus/touch events
 - [ ] Painting export to PNG file download
 - [ ] Painting dimensions options (portrait/landscape)
@@ -245,7 +241,7 @@ All settings are in constants at the top of relevant files:
 - **Stroke rasterization**: Happens on endStroke (not per-frame), minimal cost
 - **Raycasting**: Only performed on pointer events, not every frame
 - **Disposal**: All resources cleaned up on exit (geometry, texture, event listeners)
-- **Storage**: localStorage limited to ~5–10MB; painting file ~100–200KB each
+- **Storage**: Server JSON file stores PNG images; uploads are limited to 4 MB per painting
 
 ## Browser Compatibility
 

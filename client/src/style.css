@@ -260,6 +260,28 @@ button:disabled { opacity: .65; cursor: wait; transform: none; }
 .backpack-filters { display: flex; min-width: 0; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
 .backpack-filter { height: 26px; flex: 0 0 auto; padding: 0 8px; border: 1px solid #e6eee9; border-radius: 99px; background: #f8faf8; color: #71867d; box-shadow: none; font-size: 9px; text-align: center; }
 .backpack-filter:hover, .backpack-filter.active { border-color: #a9d1bd; background: #eaf5ee; color: #3d8268; transform: none; }
+.backpack-tabs { display: flex; gap: 6px; padding: 8px 10px 0; }
+.backpack-tab { flex: 1; height: 30px; border: 1px solid #e6eee9; border-radius: 9px; background: #f8faf8; color: #71867d; box-shadow: none; font-size: 10px; }
+.backpack-tab:hover, .backpack-tab.active { border-color: #a9d1bd; background: #eaf5ee; color: #3d8268; transform: none; }
+.backpack-tab span { margin-left: 4px; color: #8a9a93; }
+.backpack-painting-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 9px 9px; }
+.backpack-painting-row { display: grid; grid-template-columns: 90px minmax(0,1fr); align-items: center; gap: 8px; padding: 8px 5px; border-bottom: 1px solid #eff3f1; border-radius: 9px; }
+.backpack-painting-row:hover { background: #f7faf7; }
+.backpack-painting-preview { width: 90px; height: 68px; padding: 2px; border: 1px solid #dfe9e3; border-radius: 8px; background: #fff; cursor: pointer; }
+.backpack-painting-preview img { width: 100%; height: 100%; object-fit: contain; }
+.backpack-painting-details { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.backpack-painting-details strong { overflow: hidden; color: #38564e; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.backpack-painting-details span { color: #84968e; font-size: 9px; }
+.backpack-painting-actions { display: flex; justify-content: flex-end; gap: 5px; grid-column: 2; margin-top: -3px; }
+.backpack-painting-actions button { height: 25px; padding: 0 8px; border: 1px solid #dcebe3; border-radius: 8px; background: #f5faf6; color: #44816a; box-shadow: none; font-size: 9px; }
+.backpack-painting-actions button:hover { background: #eaf5ee; transform: none; }
+.painting-viewer { position: fixed; z-index: 45; inset: 0; display: grid; place-items: center; padding: 18px; }
+.painting-viewer-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border-radius: 0; background: rgba(16, 29, 25, .68); box-shadow: none; backdrop-filter: blur(4px); }
+.painting-viewer-card { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 10px; width: min(620px, calc(100vw - 32px)); max-height: 92vh; padding: 18px; border: 1px solid rgba(255,255,255,.9); border-radius: 18px; background: #fff; box-shadow: 0 16px 48px rgba(0,0,0,.3); }
+.painting-viewer-card .chat-close { position: absolute; top: 8px; right: 8px; }
+.painting-viewer-card h2 { max-width: calc(100% - 44px); margin: 0; color: #294c43; font-size: 16px; }
+.painting-viewer-card img { display: block; max-width: 100%; max-height: 72vh; object-fit: contain; background: #f5f8f6; }
+.painting-viewer-card span { color: #84968e; font-size: 11px; }
 .backpack-sort-label { display: flex; flex: 0 0 auto; align-items: center; gap: 5px; margin: 0; color: #8a9a93; font-size: 9px; }
 .backpack-sort-label select { max-width: 94px; height: 28px; border: 1px solid #e3ece7; border-radius: 8px; background: #fff; color: #557064; font: inherit; font-size: 9px; }
 .backpack-list { min-height: 65px; overflow-y: auto; padding: 2px 9px 9px; }
@@ -325,6 +347,8 @@ button:disabled { opacity: .65; cursor: wait; transform: none; }
 .held-fish-chip { pointer-events: auto; display: flex; align-items: center; gap: 3px; width: max-content; max-width: 230px; height: 22px; margin: 4px auto 0; padding: 1px 6px 1px 2px; border: 1px solid color-mix(in srgb, var(--rarity-color) 50%, white); border-radius: 99px; background: rgba(255,255,255,.95); color: #536c61; box-shadow: 0 2px 7px rgba(29,59,54,.12); font-size: 9px; font-weight: 700; cursor: pointer; }
 .held-fish-chip:hover { background: white; transform: translateY(-1px); }
 .held-fish-chip img { width: 29px; height: 18px; object-fit: contain; }
+.held-painting-chip { pointer-events: auto; display: flex; align-items: center; width: max-content; max-width: 230px; height: 22px; margin: 4px auto 0; padding: 1px 7px; overflow: hidden; border: 1px solid #d5c6a9; border-radius: 99px; background: rgba(255,255,255,.95); color: #715b3b; box-shadow: 0 2px 7px rgba(29,59,54,.12); font-size: 9px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.held-painting-chip:hover { background: white; transform: translateY(-1px); }
 .campfire-cook-status { position: fixed; z-index: 7; display: flex; flex-direction: column; gap: 6px; width: min(220px, calc(100vw - 32px)); padding: 8px 10px; border: 1px solid rgba(235,191,112,.8); border-radius: 12px; background: rgba(255,250,235,.96); box-shadow: 0 5px 16px rgba(73,53,28,.2); color: #775c37; transform: translate(-50%, -100%); pointer-events: none; }
 .campfire-interaction-prompt { position: fixed; z-index: 8; display: flex; align-items: center; gap: 7px; padding: 7px 11px; border: 1px solid rgba(255,230,170,.8); border-radius: 10px; background: rgba(43,55,43,.94); box-shadow: 0 5px 16px rgba(45,36,20,.3); color: #fff8e8; transform: translate(-50%, -100%); pointer-events: none; font-size: 11px; font-weight: 700; white-space: nowrap; }
 .campfire-interaction-prompt kbd { display: grid; place-items: center; min-width: 20px; height: 20px; border: 1px solid rgba(255,255,255,.5); border-bottom-width: 2px; border-radius: 5px; background: #fff8e8; color: #684b29; font: 800 11px 'Trebuchet MS', 'Segoe UI', sans-serif; }
@@ -1433,20 +1457,6 @@ body.painting-active #painting-cursor { opacity: .85; }
   width: min(320px, calc(100vw - 32px));
 }
 
-.painting-save-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: #21403c;
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(2px);
-}
-
 .painting-save-modal {
   display: flex;
   flex-direction: column;
@@ -1478,6 +1488,14 @@ body.painting-active #painting-cursor { opacity: .85; }
 .painting-save-input::placeholder {
   color: #a6b6b2;
 }
+
+.painting-save-error {
+  color: #a6443e;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.painting-save-error:empty { display: none; }
 
 .painting-save-buttons {
   display: flex;

@@ -10,6 +10,7 @@ export interface EaselInstance {
   z: number;
   facing: number;
   mesh: THREE.Group;
+  standMesh: THREE.Group;
   canvasMesh: THREE.Mesh;
   paintCanvas: PaintCanvas;
   createdAt: number;
@@ -71,6 +72,7 @@ export class EaselManager {
       z: easelZ,
       facing: playerFacing + Math.PI,
       mesh: easelMesh.getGroup(),
+      standMesh: easelMesh.getStandGroup(),
       canvasMesh,
       paintCanvas,
       createdAt: Date.now(),
@@ -111,6 +113,7 @@ export class EaselManager {
       z,
       facing,
       mesh: easelMesh.getGroup(),
+      standMesh: easelMesh.getStandGroup(),
       canvasMesh,
       paintCanvas,
       createdAt: Date.now(),

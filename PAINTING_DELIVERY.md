@@ -38,10 +38,9 @@ The painting easel feature has been fully implemented for the Mengai multiplayer
    - Consistent with game aesthetic
 
 5. **PaintingStorage** (`paintingStorage.ts`, 93 lines)
-   - localStorage-backed persistence
-   - Save/retrieve paintings with metadata
-   - Export and download capabilities
-   - Ready for server backend integration
+   - Legacy browser-local storage helper retained for earlier paintings
+   - Active saves use the authenticated server endpoint and `server/data/painting-data.json`
+   - Saved work is listed in the Backpack and can be viewed or held
 
 6. **PaintingController** (`paintingMode.ts`, 237 lines)
    - Orchestrates the entire painting flow
@@ -96,10 +95,10 @@ Documentation/
 - ✅ Smooth animations and transitions
 
 ### Persistence ✅
-- ✅ localStorage backend
+- ✅ Server JSON persistence (`server/data/painting-data.json`)
 - ✅ Metadata tracking (title, author, timestamp)
-- ✅ Stroke history storage
-- ✅ Painting retrieval and export
+- ✅ Owner/room-scoped painting inventory
+- ✅ Painting retrieval, viewing, and holding
 
 ### World Interaction ✅
 - ✅ Easel placement (3m in front of player)
@@ -181,11 +180,9 @@ Feature scope was focused on single-player core. Future enhancements:
 - **Multiplayer**: Stroke synchronization not yet implemented (architecture ready)
 - **First-person view**: Not yet integrated (can be added with smooth camera transition)
 - **Hand animation**: Painter's hand/brush not visible (can be added as overlay)
-- **Gallery UI**: Saved paintings stored but no browse interface yet
-- **Display mode**: Can't show saved paintings in world (can be added)
+- **Display mode**: Saved work can be held, but not mounted as permanent world decor
 - **Pressure sensitivity**: Not implemented (desktop/touch treated equally)
 - **Sharing**: No multi-player painting or commenting
-- **Server persistence**: Uses browser storage only (server integration straightforward)
 
 ## Performance Characteristics
 
@@ -250,11 +247,9 @@ Feature scope was focused on single-player core. Future enhancements:
 3. Adjust colors/sizes to match your vision
 
 ### Medium-term (future enhancements)
-1. Add gallery UI to browse saved paintings
-2. Implement multiplayer stroke sync
-3. Add first-person camera mode
-4. Display paintings in world
-5. Server-side storage
+1. Add a permanent world display for saved paintings
+2. Add first-person camera mode
+3. Add comments/reactions and sharing controls
 
 ### Long-term (future features)
 1. Painting comments/reactions

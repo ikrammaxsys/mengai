@@ -2,6 +2,10 @@
 
 A tiny real-time multiplayer fishing getaway built with Three.js, Vite, Node.js, and WebSockets. The island is assembled from low-poly primitives at runtime, so no downloaded art assets are required. Live room/player state is in memory; catch history, active backpacks, and room leaderboards are stored in a JSON file between server restarts.
 
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, testing, and pull request guidance.
+
 ## Run locally
 
 Requirements: Node.js 20 or newer and npm.

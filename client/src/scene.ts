@@ -13,10 +13,11 @@ import { THEATER_SEATS, THEATER_SEAT_INTERACTION_RADIUS } from '../../shared/the
 import { ferrisBottomSeat, ferrisSeatBottomDistance, ferrisSeatPose, FERRIS_BOTTOM_TOLERANCE, FERRIS_SEAT_CAPACITY } from '../../shared/playground';
 import { Playground } from './playground';
 import { animateCrocodileWalk, populateCrocodileModel } from './crocodileModel';
+import type { SavedPainting } from '../../shared/painting';
 
 type CastRender = FishCast & { phase: 'casting' | 'floating' | 'reeling'; reelSeconds: number };
 type RemoteSample = { time: number; x: number; z: number; facing: number; moving: boolean };
-type Avatar = { group: THREE.Group; label: HTMLDivElement; renderedLabelMarkup: string; rod: THREE.Mesh; line: THREE.Line; bobber: THREE.Mesh; splash: THREE.Mesh[]; cast: CastRender | null; fishing: FishingState; reelActive: boolean; lineTaut: boolean; dragonBite: boolean; ferrisSeatIndex: number | null; ferrisSlot: number | null; ferrisRideStartedAt: number | null; ferrisExitQueued: boolean; samples: RemoteSample[]; targetX: number; targetZ: number; targetFacing: number; local: boolean; color: string; inPhotobooth: boolean; inUnderrun: boolean; blendOffsetX: number; blendOffsetZ: number; blendOffsetFacing: number; blendStartedAt: number; holdingFish: HeldFish | null; heldModel: THREE.Group | null; bodyParts: THREE.Object3D[]; paintingProps: THREE.Group | null; hat: THREE.Mesh; crown: THREE.Group; crocodileRobe: THREE.Group; speaking: boolean; crocodilesSlain: number; seatedSeatId: string | null; hasPet: boolean };
+type Avatar = { group: THREE.Group; label: HTMLDivElement; renderedLabelMarkup: string; rod: THREE.Mesh; line: THREE.Line; bobber: THREE.Mesh; splash: THREE.Mesh[]; cast: CastRender | null; fishing: FishingState; reelActive: boolean; lineTaut: boolean; dragonBite: boolean; ferrisSeatIndex: number | null; ferrisSlot: number | null; ferrisRideStartedAt: number | null; ferrisExitQueued: boolean; samples: RemoteSample[]; targetX: number; targetZ: number; targetFacing: number; local: boolean; color: string; inPhotobooth: boolean; inUnderrun: boolean; blendOffsetX: number; blendOffsetZ: number; blendOffsetFacing: number; blendStartedAt: number; holdingFish: HeldFish | null; heldModel: THREE.Group | null; holdingPainting: SavedPainting | null; heldPaintingModel: THREE.Group | null; bodyParts: THREE.Object3D[]; paintingProps: THREE.Group | null; hat: THREE.Mesh; crown: THREE.Group; crocodileRobe: THREE.Group; speaking: boolean; crocodilesSlain: number; seatedSeatId: string | null; hasPet: boolean };
 type ChatBubble = { element: HTMLDivElement; expiresAt: number; fadeMs?: number };
 type EmojiPopup = { element: HTMLDivElement; expiresAt: number };
 type StoneVisual = { group: THREE.Group; state: StoneSnapshot['state']; x: number; z: number; color: string; carriedBy: string | null; flight: StoneFlight | null; respawnAt: number | null; splashStartedAt: number | null; splash: THREE.Mesh };
@@ -97,6 +98,7 @@ export class GameScene {
     PHOTOBOOTH_CONFIG.position.z + PHOTOBOOTH_CONFIG.targetOffset.z,
   );
   private heldFishClickHandler?: (playerId: string, catchId: string) => void;
+  private heldPaintingClickHandler?: (playerId: string, paintingId: string) => void;
   private readonly chickens: ChickenFlock;
   private readonly campfire: Campfire;
   private readonly weatherEffects: WeatherEffects;
@@ -889,9 +891,13 @@ export class GameScene {
     });
     const label = document.createElement('div'); label.className = `name-label${local ? ' self' : ''}`; label.dataset.name = player.name;
     label.addEventListener('click', (event) => {
-      const chip = (event.target as HTMLElement).closest<HTMLButtonElement>('.held-fish-chip');
+      const target = event.target as HTMLElement;
+      const chip = target.closest<HTMLButtonElement>('.held-fish-chip');
       const catchId = chip?.dataset.catchId;
       if (catchId) this.heldFishClickHandler?.(player.id, catchId);
+      const paintingChip = target.closest<HTMLButtonElement>('.held-painting-chip');
+      const paintingId = paintingChip?.dataset.paintingId;
+      if (paintingId) this.heldPaintingClickHandler?.(player.id, paintingId);
     });
     this.labels.appendChild(label);
     const crocodilesSlain = Math.max(this.crocodileSlainCounts.get(player.id) ?? 0, player.crocodilesSlain ?? 0);
@@ -904,7 +910,7 @@ export class GameScene {
       line, bobber, splash, cast: null, fishing: player.fishing, reelActive: player.fishing === 'fighting', lineTaut: player.fishing === 'fighting', dragonBite: false,
       ferrisSeatIndex: player.ferrisSeatIndex ?? null, ferrisSlot: player.ferrisSlot ?? null, ferrisRideStartedAt: player.ferrisRideStartedAt ?? null, ferrisExitQueued: player.ferrisExitQueued ?? false,
       samples: [], targetX: player.x, targetZ: player.z, targetFacing: player.facing, local, color: player.color, inPhotobooth: player.inPhotobooth ?? false, inUnderrun: false, blendOffsetX: 0, blendOffsetZ: 0, blendOffsetFacing: 0, blendStartedAt: 0,
-      holdingFish: null, heldModel: null, bodyParts: [body, head, hat, face, crown, crocodileRobe, danceNote], paintingProps, hat, crown, crocodileRobe, speaking: false, crocodilesSlain, seatedSeatId: null, hasPet: player.hasPet,
+      holdingFish: null, heldModel: null, holdingPainting: null, heldPaintingModel: null, bodyParts: [body, head, hat, face, crown, crocodileRobe, danceNote], paintingProps, hat, crown, crocodileRobe, speaking: false, crocodilesSlain, seatedSeatId: null, hasPet: player.hasPet,
     };
     this.avatarDance.set(player.id, { root: visualRoot, note: danceNote, moving: player.moving, phase: Math.random() * Math.PI * 2, speed: 0.9 + Math.random() * 0.2, blend: 0 });
     group.position.set(player.x, 0, player.z);
@@ -913,6 +919,7 @@ export class GameScene {
     this.updateCrocodileRobeAppearance();
     this.syncPet(player.id, player.hasPet);
     if (player.holdingFish) this.setHoldingFish(player.id, player.holdingFish);
+    if (player.holdingPainting) this.setHoldingPainting(player.id, player.holdingPainting);
     return avatar;
   }
 
@@ -1196,6 +1203,7 @@ export class GameScene {
   }
 
   setHeldFishClickHandler(handler: (playerId: string, catchId: string) => void): void { this.heldFishClickHandler = handler; }
+  setHeldPaintingClickHandler(handler: (playerId: string, paintingId: string) => void): void { this.heldPaintingClickHandler = handler; }
 
   hitChicken(message: { chickenId: string; startTime: number }): void {
     this.chickens.hit(message);
@@ -1214,6 +1222,7 @@ export class GameScene {
   }
 
   heldFish(playerId: string): HeldFish | null { return this.avatars.get(playerId)?.holdingFish ?? null; }
+  heldPainting(playerId: string): SavedPainting | null { return this.avatars.get(playerId)?.holdingPainting ?? null; }
   playerName(playerId: string): string { return this.avatars.get(playerId)?.label.dataset.name ?? 'Pond friend'; }
   setVoiceSpeaking(playerId: string, speaking: boolean): void {
     const avatar = this.avatars.get(playerId);
@@ -1324,6 +1333,7 @@ export class GameScene {
     if (player.seatedSeatId !== undefined && player.seatedSeatId !== avatar.seatedSeatId) this.setAvatarSeat(avatar, player.seatedSeatId);
     this.setPhotoboothState(player.id, player.inPhotobooth ?? false);
     if (player.holdingFish !== undefined) this.setHoldingFish(player.id, player.holdingFish);
+    if (player.holdingPainting !== undefined) this.setHoldingPainting(player.id, player.holdingPainting);
     avatar.reelActive = player.fishing === 'fighting';
     if (avatar.reelActive) avatar.lineTaut = true;
     if (player.cast) {
@@ -1377,6 +1387,67 @@ export class GameScene {
     model.rotation.y = 0.12;
     this.avatarDance.get(id)?.root.add(model);
     avatar.heldModel = model;
+  }
+
+  setHoldingPainting(id: string, painting: SavedPainting | null): void {
+    const avatar = this.avatars.get(id); if (!avatar) return;
+    if (avatar.holdingPainting?.id === painting?.id) return;
+    if (avatar.heldPaintingModel) {
+      this.avatarDance.get(id)?.root.remove(avatar.heldPaintingModel);
+      this.disposePaintingModel(avatar.heldPaintingModel);
+      avatar.heldPaintingModel = null;
+    }
+    avatar.holdingPainting = painting;
+    avatar.renderedLabelMarkup = '';
+    if (!painting) return;
+
+    const model = new THREE.Group();
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(1.04, 0.78, 0.05),
+      new THREE.MeshStandardMaterial({ color: '#8a6743', roughness: 0.78 }),
+    );
+    const artworkMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide });
+    const artwork = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.69), artworkMaterial);
+    const reverseArtwork = artwork.clone();
+    artwork.position.z = 0.03;
+    reverseArtwork.position.z = -0.03;
+    model.add(frame, artwork, reverseArtwork);
+    model.position.set(0.34, 1.12, 0.4);
+    model.rotation.y = 0.12;
+    this.avatarDance.get(id)?.root.add(model);
+    avatar.heldPaintingModel = model;
+
+    new THREE.TextureLoader().load(
+      painting.imageUrl,
+      (texture) => {
+        if (avatar.heldPaintingModel !== model) {
+          texture.dispose();
+          return;
+        }
+        texture.colorSpace = THREE.SRGBColorSpace;
+        artworkMaterial.map = texture;
+        artworkMaterial.needsUpdate = true;
+      },
+      undefined,
+      (error) => console.error(`Could not load held painting "${painting.title}":`, error),
+    );
+  }
+
+  private disposePaintingModel(model: THREE.Group): void {
+    const geometries = new Set<THREE.BufferGeometry>();
+    const materials = new Set<THREE.Material>();
+    const textures = new Set<THREE.Texture>();
+    model.traverse((node) => {
+      if (!(node instanceof THREE.Mesh)) return;
+      geometries.add(node.geometry);
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+        materials.add(material);
+        if (material instanceof THREE.MeshBasicMaterial && material.map) textures.add(material.map);
+      }
+    });
+    geometries.forEach((geometry) => geometry.dispose());
+    textures.forEach((texture) => texture.dispose());
+    materials.forEach((material) => material.dispose());
   }
 
   private disposeFishModel(model: THREE.Group): void {
@@ -1579,6 +1650,7 @@ export class GameScene {
     const avatar = this.avatars.get(id);
     if (avatar) {
       if (avatar.heldModel) this.disposeFishModel(avatar.heldModel);
+      if (avatar.heldPaintingModel) this.disposePaintingModel(avatar.heldPaintingModel);
       this.scene.remove(avatar.group, avatar.line, avatar.bobber, ...avatar.splash);
       this.avatarDance.get(id)?.note.material.dispose();
       this.avatarDance.delete(id);
@@ -1861,10 +1933,14 @@ export class GameScene {
       const fishChip = fish && fishSpecies
         ? `<button class="held-fish-chip" data-catch-id="${this.escape(fish.catchId)}" style="--rarity-color:${fishSpecies.rarityColor}" type="button">🐟 ${this.escape(fishSpecies.name)} · ${fish.weightKg.toFixed(1)} kg</button>`
         : '';
+      const heldPainting = avatar.holdingPainting;
+      const paintingChip = heldPainting
+        ? `<button class="held-painting-chip" data-painting-id="${this.escape(heldPainting.id)}" type="button">🖼 ${this.escape(heldPainting.title)}</button>`
+        : '';
       const photoMark = avatar.inPhotobooth ? '<span class="photo-camera-mark" aria-label="In photobooth">📸</span>' : '';
       const voiceMark = '<span class="voice-speaking-mark" title="Speaking" aria-label="Speaking">🎙</span>';
       const petMark = avatar.hasPet ? '<span class="pet-name-icon" title="Baby croc companion" aria-label="Baby croc companion">🐊</span>' : '';
-      const labelMarkup = `${leaderTitle}${fastestSlayerTitle}${crocodileSlayerTitle}<span class="name-label-row"><span class="player-name-box"><span class="player-name">${this.escape(avatar.label.dataset.name ?? '')}${petMark}${avatar.fishing === 'bite' ? '<span class="fishing-mark">!</span>' : avatar.fishing === 'waiting' ? '<span class="fishing-mark">🎣</span>' : ''}${photoMark}</span></span>${voiceMark}</span>${fishChip}`;
+      const labelMarkup = `${leaderTitle}${fastestSlayerTitle}${crocodileSlayerTitle}<span class="name-label-row"><span class="player-name-box"><span class="player-name">${this.escape(avatar.label.dataset.name ?? '')}${petMark}${avatar.fishing === 'bite' ? '<span class="fishing-mark">!</span>' : avatar.fishing === 'waiting' ? '<span class="fishing-mark">🎣</span>' : ''}${photoMark}</span></span>${voiceMark}</span>${fishChip}${paintingChip}`;
       if (avatar.renderedLabelMarkup !== labelMarkup) {
         avatar.label.innerHTML = labelMarkup;
         avatar.renderedLabelMarkup = labelMarkup;

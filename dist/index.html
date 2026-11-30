@@ -11,8 +11,8 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/mengai-icon-192.png" />
     <title>Mengai — a little fishing getaway</title>
-    <script type="module" crossorigin src="/assets/index-khZTdmjD.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-BDkRs6y2.css">
+    <script type="module" crossorigin src="/assets/index-jxhH2MzN.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-j78_ephB.css">
   </head>
   <body>
     <main id="app">
@@ -284,10 +284,26 @@
       </div>
       <div id="backpack-ui" class="backpack-ui hidden">
         <section id="backpack-panel" class="backpack-panel hidden" aria-label="Backpack">
-          <header class="backpack-header"><div><strong id="backpack-summary">Backpack · 0 fish</strong><span id="backpack-stats">0 total fish caught · Personal best —</span></div><button id="backpack-close" class="chat-close" type="button" aria-label="Close backpack">×</button></header>
-          <div id="collection-strip" class="collection-strip" aria-label="Fish collection"></div>
-          <div class="backpack-controls"><div id="backpack-filters" class="backpack-filters" aria-label="Filter by species"></div><label class="backpack-sort-label">Sort <select id="backpack-sort" aria-label="Sort backpack"><option value="newest">Newest</option><option value="heaviest">Heaviest</option><option value="rarity">Rarity</option></select></label></div>
-          <div id="backpack-list" class="backpack-list" aria-live="polite"></div>
+          <header class="backpack-header"><div><strong id="backpack-summary">Backpack · 0 fish · 0 paintings</strong><span id="backpack-stats">Your catches and saved paintings.</span></div><button id="backpack-close" class="chat-close" type="button" aria-label="Close backpack">×</button></header>
+          <nav class="backpack-tabs" aria-label="Backpack categories">
+            <button id="backpack-fish-tab" class="backpack-tab active" type="button" aria-pressed="true">Fish</button>
+            <button id="backpack-paintings-tab" class="backpack-tab" type="button" aria-pressed="false">Paintings <span id="backpack-painting-count">0</span></button>
+          </nav>
+          <div id="backpack-fish-content">
+            <div id="collection-strip" class="collection-strip" aria-label="Fish collection"></div>
+            <div class="backpack-controls"><div id="backpack-filters" class="backpack-filters" aria-label="Filter by species"></div><label class="backpack-sort-label">Sort <select id="backpack-sort" aria-label="Sort backpack"><option value="newest">Newest</option><option value="heaviest">Heaviest</option><option value="rarity">Rarity</option></select></label></div>
+            <div id="backpack-list" class="backpack-list" aria-live="polite"></div>
+          </div>
+          <div id="backpack-painting-list" class="backpack-painting-list hidden" aria-live="polite"></div>
+        </section>
+      </div>
+      <div id="painting-viewer" class="painting-viewer hidden">
+        <button id="painting-viewer-backdrop" class="painting-viewer-backdrop" type="button" aria-label="Close painting"></button>
+        <section class="painting-viewer-card" role="dialog" aria-modal="true" aria-labelledby="painting-viewer-title">
+          <button id="painting-viewer-close" class="chat-close" type="button" aria-label="Close painting">×</button>
+          <h2 id="painting-viewer-title"></h2>
+          <img id="painting-viewer-image" alt="Saved painting" />
+          <span id="painting-viewer-author"></span>
         </section>
       </div>
       <section id="catch-popup" class="catch-popup hidden" aria-live="polite">
