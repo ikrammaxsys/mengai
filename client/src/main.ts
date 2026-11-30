@@ -1081,13 +1081,17 @@ function syncTouchUi(): void {
 }
 
 function applyQualityPreference(): void {
-  if (qualityPreference === 'auto') scene.setQuality(coarsePointer ? 'medium' : 'high');
-  else scene.setQuality(qualityPreference);
+  const level = qualityPreference === 'auto' ? (coarsePointer ? 'medium' : 'high') : qualityPreference;
+  scene.setQuality(level);
+  arenaView.setQuality(level);
+  bowlingMode.setQuality(level);
 }
 
 const performanceGovernor = new PerformanceGovernor(() => {
   if (qualityPreference !== 'auto' || scene.quality === 'low') return;
   scene.setQuality('low');
+  arenaView.setQuality('low');
+  bowlingMode.setQuality('low');
   showToast('Graphics lowered to keep the game smooth.');
 });
 

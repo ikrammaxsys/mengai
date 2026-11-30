@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import { ARENA_CONFIG, type ArenaSnapshot } from '../../shared/arenaConfig';
 import { animateCrocodileWalk, populateCrocodileModel } from './crocodileModel';
+import { addArenaLighting, configureShadowQuality, createContactShadow, updateShadowFocus } from './lighting';
+import { LIGHTING_CONFIG } from './lightingConfig';
+import { animatePlayerCharacter, createPlayerCharacter, type CharacterRig } from './characterModel';
+import { createRockGeometry } from './vegetation';
+import { OptionalPostProcessing } from './postProcessing';
 
 export interface ArenaViewCallbacks {
   leave(): void;
@@ -10,6 +15,7 @@ export interface ArenaViewCallbacks {
 interface ArenaAvatar {
   group: THREE.Group;
   bodyMaterial: THREE.MeshStandardMaterial;
+  character: CharacterRig;
 }
 
 interface PartyHealthRow {
@@ -41,10 +47,12 @@ export class ArenaView {
   private readonly victoryPanel: HTMLElement;
   private readonly monsterGroup = new THREE.Group();
   private readonly monsterTail = new THREE.Group();
+  private monsterJaw!: THREE.Group;
   private monsterLegs: THREE.Mesh[] = [];
   private attackRing!: THREE.Mesh;
   private lungeWarning!: THREE.Mesh;
   private readonly stonePile = new THREE.Group();
+  private readonly stoneGeometry = createRockGeometry();
   private readonly pileStones: THREE.Mesh[] = [];
   private readonly scatteredStoneMeshes = new Map<string, THREE.Mesh>();
   private readonly projectileMeshes = new Map<string, THREE.Mesh>();
@@ -52,6 +60,11 @@ export class ArenaView {
   private readonly partyHealthRows = new Map<string, PartyHealthRow>();
   private readonly pets = new Map<string, ArenaPet>();
   private readonly monsterMaterials: THREE.MeshStandardMaterial[] = [];
+  private readonly monsterShadow = createContactShadow();
+  private readonly shadowFocus = new THREE.Vector3();
+  private sun!: THREE.DirectionalLight;
+  private postProcessing!: OptionalPostProcessing;
+  private qualityLevel: 'low' | 'medium' | 'high' = 'medium';
   private snapshots: ArenaSnapshot[] = [];
   private snapshot: ArenaSnapshot | null = null;
   private predictedPlayer: { x: number; z: number; facing: number } | null = null;
@@ -82,12 +95,25 @@ export class ArenaView {
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = LIGHTING_CONFIG.toneMappingExposure;
     root.querySelector<HTMLElement>('#arena-canvas-host')!.appendChild(this.renderer.domElement);
-    this.scene.background = new THREE.Color('#a8bdb5');
-    this.scene.fog = new THREE.FogExp2('#a8bdb5', 0.012);
+    this.scene.background = new THREE.Color(LIGHTING_CONFIG.fog.arenaColor);
+    this.scene.fog = new THREE.FogExp2(LIGHTING_CONFIG.fog.arenaColor, LIGHTING_CONFIG.fog.arenaDensity);
     this.buildScene();
+    this.postProcessing = new OptionalPostProcessing(this.renderer, this.scene, this.camera);
+    this.setQuality(this.qualityLevel);
     window.addEventListener('resize', this.onResize);
+  }
+
+  setQuality(level: 'low' | 'medium' | 'high'): void {
+    this.qualityLevel = level;
+    this.renderer.setPixelRatio(level === 'low' ? 1 : Math.min(devicePixelRatio, level === 'medium' ? 1.5 : 2));
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = level !== 'low';
+    configureShadowQuality(this.sun, level);
+    this.postProcessing.setEnabled(level === 'high');
   }
 
   enter(snapshot: ArenaSnapshot, playerId: string): void {
@@ -116,6 +142,7 @@ export class ArenaView {
       this.scene.remove(pet.group);
       pet.group.traverse((part) => {
         if (!(part instanceof THREE.Mesh)) return;
+        if (part.userData.contactShadow) return;
         part.geometry.dispose();
         const materials = Array.isArray(part.material) ? part.material : [part.material];
         for (const material of materials) material.dispose();
@@ -225,6 +252,8 @@ export class ArenaView {
     this.camera.position.lerp(target, cameraDamping);
     this.camera.lookAt(player.x, 1.0, player.z);
     this.camera.updateMatrixWorld();
+    this.shadowFocus.set(player.x, 0, player.z);
+    updateShadowFocus(this.sun, this.shadowFocus);
 
     for (const participant of this.snapshot.players) {
       let avatar = this.playerAvatars.get(participant.playerId);
@@ -234,6 +263,8 @@ export class ArenaView {
         this.scene.add(avatar.group);
       }
       const pose = participant.playerId === this.localPlayerId ? player : participant;
+      const moving = Math.hypot(pose.x - avatar.group.position.x, pose.z - avatar.group.position.z) > 0.02;
+      animatePlayerCharacter(avatar.character, serverNow * 0.001, moving, deltaSeconds);
       avatar.group.position.set(pose.x, 0, pose.z);
       avatar.group.rotation.y = pose.facing;
       avatar.group.scale.y = participant.hp > 0 ? 1 : 0.55;
@@ -245,6 +276,7 @@ export class ArenaView {
           const group = new THREE.Group();
           const tail = new THREE.Group();
           const model = populateCrocodileModel(group, tail);
+          group.add(createContactShadow());
           const collar = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.1, 5, 12), new THREE.MeshStandardMaterial({ color: '#e5b13a', metalness: 0.72, roughness: 0.3 }));
           collar.rotation.x = Math.PI / 2;
           collar.position.set(0, 0.64, 1.28);
@@ -279,6 +311,7 @@ export class ArenaView {
       this.scene.remove(pet.group);
       pet.group.traverse((part) => {
         if (!(part instanceof THREE.Mesh)) return;
+        if (part.userData.contactShadow) return;
         part.geometry.dispose();
         const materials = Array.isArray(part.material) ? part.material : [part.material];
         for (const material of materials) material.dispose();
@@ -312,6 +345,8 @@ export class ArenaView {
     } else if (attack?.skill === 'tailSmash' && attack.phase === 'recovery') {
       this.monsterGroup.position.y = Math.max(0, 0.18 - recoveryElapsed * 0.002);
     }
+    this.monsterShadow.position.set(monsterPose.x, 0.026, monsterPose.z);
+    this.monsterShadow.visible = this.monsterGroup.visible;
     const dying = this.deathStartedAt !== null;
     if (dying) {
       const progress = Math.min(1, (performance.now() - this.deathStartedAt!) / ARENA_CONFIG.monsterDeathDurationMs);
@@ -334,6 +369,10 @@ export class ArenaView {
         ? 0.55 : attack?.skill === 'tailSweep' && attack.phase === 'windup'
           ? Math.sin(Math.min(1, attackElapsed / ARENA_CONFIG.attacks.tailSweep.warningMs) * Math.PI) * 1.15
           : this.snapshot.monster.state === 'attack' ? Math.sin(serverNow * 0.025) * 0.18 : Math.sin(serverNow * 0.003) * 0.04;
+    const jawOpen = attack?.phase === 'charge' || attack?.phase === 'windup'
+      ? 0.24 + Math.sin(serverNow * 0.012) * 0.06
+      : this.snapshot.monster.state === 'attack' ? 0.18 : 0.025;
+    this.monsterJaw.rotation.x += (jawOpen - this.monsterJaw.rotation.x) * Math.min(1, deltaSeconds * 9);
     if (attack?.skill === 'tailSweep' && attack.phase === 'windup') {
       const turn = Math.sin(Math.min(1, attackElapsed / ARENA_CONFIG.attacks.tailSweep.warningMs) * Math.PI) * Math.PI;
       this.monsterGroup.rotation.y = monsterPose.facing + turn;
@@ -345,7 +384,7 @@ export class ArenaView {
     this.renderProjectiles(serverNow);
     this.renderPile(serverNow);
     this.exitPrompt.classList.toggle('hidden', !this.isNearExit() || this.snapshot.state === 'victory');
-    this.renderer.render(this.scene, this.camera);
+    this.postProcessing.render();
   }
 
   private updateHud(snapshot: ArenaSnapshot): void {
@@ -454,7 +493,7 @@ export class ArenaView {
       active.add(scattered.id);
       let mesh = this.scatteredStoneMeshes.get(scattered.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), new THREE.MeshStandardMaterial({ color: '#b7aa8b', roughness: 1, flatShading: true }));
+        mesh = new THREE.Mesh(this.stoneGeometry, new THREE.MeshStandardMaterial({ color: LIGHTING_CONFIG.rocks.pileColor, roughness: 0.9 }));
         this.scatteredStoneMeshes.set(scattered.id, mesh);
         this.scene.add(mesh);
       }
@@ -475,7 +514,7 @@ export class ArenaView {
       active.add(projectile.id);
       let mesh = this.projectileMeshes.get(projectile.id);
       if (!mesh) {
-        mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), new THREE.MeshStandardMaterial({ color: '#b7aa8b', roughness: 1, flatShading: true }));
+        mesh = new THREE.Mesh(this.stoneGeometry, new THREE.MeshStandardMaterial({ color: LIGHTING_CONFIG.rocks.pileColor, roughness: 0.9 }));
         this.projectileMeshes.set(projectile.id, mesh);
         this.scene.add(mesh);
       }
@@ -495,26 +534,24 @@ export class ArenaView {
   }
 
   private buildScene(): void {
-    this.scene.add(new THREE.HemisphereLight('#e8f5e7', '#665f4b', 2.1));
-    const sun = new THREE.DirectionalLight('#fff0cf', 2.8);
-    sun.position.set(-8, 18, 10);
-    this.scene.add(sun);
+    this.sun = addArenaLighting(this.scene);
 
-    const platform = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_CONFIG.platformRadius, ARENA_CONFIG.platformRadius + 0.8, 1, 32), new THREE.MeshStandardMaterial({ color: '#756f5d', roughness: 1, flatShading: true }));
+    const platform = new THREE.Mesh(new THREE.CylinderGeometry(ARENA_CONFIG.platformRadius, ARENA_CONFIG.platformRadius + 0.8, 1, 48), new THREE.MeshStandardMaterial({ color: '#756f5d', roughness: 0.94 }));
     platform.position.y = -0.52; platform.receiveShadow = true; this.scene.add(platform);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(ARENA_CONFIG.platformRadius - 0.5, 32), new THREE.MeshStandardMaterial({ color: '#aaa082', roughness: 1, flatShading: true }));
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(ARENA_CONFIG.platformRadius - 0.5, 64), new THREE.MeshStandardMaterial({ color: '#aaa082', roughness: 0.92 }));
     floor.rotation.x = -Math.PI / 2; floor.position.y = 0.005; floor.receiveShadow = true; this.scene.add(floor);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(ARENA_CONFIG.platformRadius - 0.5, 0.32, 5, 32), new THREE.MeshStandardMaterial({ color: '#5c594e', roughness: 1, flatShading: true }));
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(ARENA_CONFIG.platformRadius - 0.5, 0.32, 10, 64), new THREE.MeshStandardMaterial({ color: '#5c594e', roughness: 0.92 }));
     rim.rotation.x = Math.PI / 2; rim.position.y = 0.05; this.scene.add(rim);
     for (let index = 0; index < 14; index++) {
       const angle = index / 14 * Math.PI * 2;
-      const pillar = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7 + index % 3 * 0.12, 0), new THREE.MeshStandardMaterial({ color: '#777565', roughness: 1, flatShading: true }));
+      const pillar = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7 + index % 3 * 0.12, 1), new THREE.MeshStandardMaterial({ color: '#777565', roughness: 0.92 }));
       pillar.position.set(Math.cos(angle) * 20.5, 0.42, Math.sin(angle) * 20.5);
       pillar.scale.y = 1.2 + index % 2 * 0.5;
       this.scene.add(pillar);
     }
 
     this.buildCrocodile();
+    this.scene.add(this.monsterShadow);
     this.buildStonePile();
     this.buildExitPortal();
     const circle = new THREE.CircleGeometry(1, 32);
@@ -522,25 +559,34 @@ export class ArenaView {
     this.attackRing.rotation.x = -Math.PI / 2; this.attackRing.visible = false; this.scene.add(this.attackRing);
     this.lungeWarning = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.035, 1), new THREE.MeshBasicMaterial({ color: '#ff303e', transparent: true, opacity: 0.38, depthWrite: false }));
     this.lungeWarning.visible = false; this.scene.add(this.lungeWarning);
+    this.scene.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || part instanceof THREE.InstancedMesh) return;
+      if (!(part.material instanceof THREE.MeshStandardMaterial)) return;
+      part.castShadow = true;
+      part.receiveShadow = true;
+    });
     this.camera.position.set(0, 12, -18);
     this.camera.lookAt(0, 0, 0);
   }
 
   private buildPlayer(color: string): ArenaAvatar {
     const group = new THREE.Group();
-    const bodyMaterial = new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.65, 3, 6), bodyMaterial);
-    body.position.y = 0.8; group.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), new THREE.MeshStandardMaterial({ color: '#f2c7a5', roughness: 1, flatShading: true }));
-    head.position.set(0, 1.55, 0.04); group.add(head);
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.37, 0.35, 7), new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }));
-    hat.position.set(0, 1.86, 0.04); group.add(hat);
-    return { group, bodyMaterial };
+    const character = createPlayerCharacter(color);
+    group.add(character.root);
+    group.add(createContactShadow());
+    group.traverse((part) => {
+      if (part instanceof THREE.Mesh && !part.userData.contactShadow) {
+        part.castShadow = true;
+        part.receiveShadow = true;
+      }
+    });
+    return { group, bodyMaterial: character.bodyMaterial, character };
   }
 
   private buildCrocodile(): void {
     const model = populateCrocodileModel(this.monsterGroup, this.monsterTail);
     this.monsterMaterials.push(model.bodyMaterial);
+    this.monsterJaw = model.jaw;
     this.monsterLegs = model.legs;
     this.scene.add(this.monsterGroup);
   }
@@ -548,7 +594,7 @@ export class ArenaView {
   private buildStonePile(): void {
     this.stonePile.position.set(ARENA_CONFIG.stonePile.x, 0, ARENA_CONFIG.stonePile.z);
     for (let index = 0; index < ARENA_CONFIG.stonePile.maxCount; index++) {
-      const stone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), new THREE.MeshStandardMaterial({ color: index % 2 ? '#c9c2ae' : '#aba48f', roughness: 1, flatShading: true }));
+      const stone = new THREE.Mesh(this.stoneGeometry, new THREE.MeshStandardMaterial({ color: LIGHTING_CONFIG.rocks.pileColor, roughness: 0.92 }));
       const angle = index * 2.399;
       stone.position.set(Math.cos(angle) * 0.65, 0.3 + index % 2 * 0.24, Math.sin(angle) * 0.65);
       this.stonePile.add(stone); this.pileStones.push(stone);
@@ -559,7 +605,7 @@ export class ArenaView {
   private buildExitPortal(): void {
     const exit = new THREE.Group();
     exit.position.set(ARENA_CONFIG.exitPortal.x, 0, ARENA_CONFIG.exitPortal.z);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.14, 5, 18), new THREE.MeshStandardMaterial({ color: '#8de9b5', emissive: '#1b9d61', emissiveIntensity: 1.2, roughness: 0.4, flatShading: true }));
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.14, 8, 32), new THREE.MeshStandardMaterial({ color: '#8de9b5', emissive: '#1b9d61', emissiveIntensity: 1.2, roughness: 0.4 }));
     ring.position.y = 1.45; exit.add(ring);
     const surface = new THREE.Mesh(new THREE.CircleGeometry(1.22, 16), new THREE.MeshBasicMaterial({ color: '#50bd88', transparent: true, opacity: 0.23, side: THREE.DoubleSide, depthWrite: false }));
     surface.position.set(0, 1.45, 0); exit.add(surface);
@@ -572,5 +618,6 @@ export class ArenaView {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
+    this.postProcessing?.setSize(innerWidth, innerHeight);
   };
 }

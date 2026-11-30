@@ -1,5 +1,10 @@
 import * as THREE from 'three';
 import { BOWLING_CONFIG, bowlingPinLayout, type BowlingSnapshot } from '../../shared/bowlingConfig';
+import { animatePlayerCharacter, createPlayerCharacter, type CharacterRig } from './characterModel';
+import { OptionalPostProcessing } from './postProcessing';
+import { configureShadowQuality, createContactShadow } from './lighting';
+import { LIGHTING_CONFIG } from './lightingConfig';
+import { createEnvironmentMap } from './lighting';
 
 interface PinVisual {
   group: THREE.Group;
@@ -15,6 +20,7 @@ interface BowlerVisual {
   body: THREE.Mesh;
   hat: THREE.Mesh;
   bodyMaterial: THREE.MeshStandardMaterial;
+  character: CharacterRig;
 }
 
 export class BowlingView {
@@ -24,7 +30,7 @@ export class BowlingView {
   private readonly host: HTMLElement;
   private readonly laneGroup = new THREE.Group();
   private readonly pins = new Map<number, PinVisual>();
-  private readonly ball = new THREE.Mesh(new THREE.IcosahedronGeometry(BOWLING_CONFIG.lane.ballRadius, 1), new THREE.MeshStandardMaterial({ color: '#3b4f95', roughness: 0.42, metalness: 0.05, flatShading: true }));
+  private readonly ball = new THREE.Mesh(new THREE.SphereGeometry(BOWLING_CONFIG.lane.ballRadius, 24, 18), new THREE.MeshStandardMaterial({ color: '#3b4f95', roughness: 0.28, metalness: 0.04 }));
   private readonly aimArrow = new THREE.Group();
   private readonly bowler: BowlerVisual;
   private readonly snapshots: BowlingSnapshot[] = [];
@@ -35,6 +41,8 @@ export class BowlingView {
   private throwAnimationStartedAt = 0;
   private lastPhase: BowlingSnapshot['phase'] = 'aiming';
   private localPlayerId = '';
+  private keyLight!: THREE.DirectionalLight;
+  private postProcessing!: OptionalPostProcessing;
 
   constructor(host: HTMLElement) {
     this.host = host;
@@ -43,13 +51,25 @@ export class BowlingView {
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMappingExposure = LIGHTING_CONFIG.toneMappingExposure;
     host.appendChild(this.renderer.domElement);
-    this.scene.background = new THREE.Color('#202b2d');
-    this.scene.fog = new THREE.FogExp2('#202b2d', 0.017);
+    this.scene.background = new THREE.Color(LIGHTING_CONFIG.fog.bowlingColor);
+    this.scene.fog = new THREE.FogExp2(LIGHTING_CONFIG.fog.bowlingColor, LIGHTING_CONFIG.fog.bowlingDensity);
     this.bowler = this.buildBowler();
     this.buildScene();
+    this.postProcessing = new OptionalPostProcessing(this.renderer, this.scene, this.camera);
+    this.setQuality('medium');
     window.addEventListener('resize', this.onResize);
+  }
+
+  setQuality(level: 'low' | 'medium' | 'high'): void {
+    this.renderer.setPixelRatio(level === 'low' ? 1 : Math.min(devicePixelRatio, level === 'medium' ? 1.5 : 2));
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = level !== 'low';
+    configureShadowQuality(this.keyLight, level);
+    this.postProcessing.setEnabled(level === 'high');
   }
 
   get canvas(): HTMLCanvasElement {
@@ -137,10 +157,11 @@ export class BowlingView {
     this.updateBowlerPose(snapshot, dt);
 
     this.updateCamera(snapshot, serverNow, dt);
-    this.renderer.render(this.scene, this.camera);
+    this.postProcessing.render();
   }
 
   private updateBowlerPose(snapshot: BowlingSnapshot, deltaSeconds: number): void {
+    animatePlayerCharacter(this.bowler.character, performance.now() * 0.001, false, deltaSeconds);
     const aiming = snapshot.phase === 'aiming';
     const elapsed = this.throwAnimationStartedAt ? performance.now() - this.throwAnimationStartedAt : 0;
     const swing = snapshot.phase === 'rolling' && elapsed < 650
@@ -179,10 +200,18 @@ export class BowlingView {
   }
 
   private buildScene(): void {
-    this.scene.add(new THREE.HemisphereLight('#dff7ff', '#3b3530', 1.9));
-    const key = new THREE.DirectionalLight('#fff0cc', 2.8);
-    key.position.set(-7, 13, -5);
-    this.scene.add(key);
+    this.scene.add(new THREE.HemisphereLight(
+      LIGHTING_CONFIG.bowling.hemisphereSkyColor,
+      LIGHTING_CONFIG.bowling.hemisphereGroundColor,
+      LIGHTING_CONFIG.bowling.hemisphereIntensity,
+    ));
+    this.keyLight = new THREE.DirectionalLight(LIGHTING_CONFIG.bowling.sunColor, LIGHTING_CONFIG.bowling.sunIntensity);
+    this.keyLight.position.set(...LIGHTING_CONFIG.bowling.sunPosition);
+    this.keyLight.castShadow = true;
+    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.scene.add(this.keyLight);
+    this.scene.environment = createEnvironmentMap();
+    this.scene.environmentIntensity = 0.35;
     const pinLight = new THREE.PointLight('#ffe8b5', 1.5, 22, 2);
     pinLight.position.set(0, 4.2, BOWLING_CONFIG.lane.headPinZ + 1.2);
     this.scene.add(pinLight);
@@ -190,7 +219,7 @@ export class BowlingView {
     neon.position.set(0, 2.3, BOWLING_CONFIG.lane.length + 1.4);
     this.scene.add(neon);
 
-    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(26, 38), new THREE.MeshStandardMaterial({ color: '#27343a', roughness: 1, flatShading: true }));
+    const carpet = new THREE.Mesh(new THREE.PlaneGeometry(26, 38), new THREE.MeshStandardMaterial({ color: '#27343a', roughness: 0.96 }));
     carpet.rotation.x = -Math.PI / 2;
     carpet.position.set(0, -0.12, 8);
     this.scene.add(carpet);
@@ -200,7 +229,7 @@ export class BowlingView {
     for (let index = 0; index < 9; index++) {
       const plank = new THREE.Mesh(
         new THREE.BoxGeometry(plankWidth - 0.008, 0.1, lane.length),
-        new THREE.MeshStandardMaterial({ color: index % 2 ? '#c9a86a' : '#d2b278', roughness: 0.9, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: index % 2 ? '#c9a86a' : '#d2b278', roughness: 0.36 }),
       );
       plank.position.set(-lane.width / 2 + plankWidth / 2 + index * plankWidth, 0.0, lane.length / 2);
       this.laneGroup.add(plank);
@@ -210,20 +239,20 @@ export class BowlingView {
     this.laneGroup.add(foulLine);
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(lane.width + 0.1, 0.1, lane.length - lane.headPinZ),
-      new THREE.MeshStandardMaterial({ color: '#b9975f', roughness: 1, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: '#b9975f', roughness: 0.56 }),
     );
     deck.position.set(0, 0, (lane.headPinZ + lane.length) / 2);
     this.laneGroup.add(deck);
     for (const side of [-1, 1]) {
       const gutter = new THREE.Mesh(
         new THREE.BoxGeometry(lane.gutterWidth, 0.12, lane.length + 0.5),
-        new THREE.MeshStandardMaterial({ color: '#454d4e', roughness: 1, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: '#454d4e', roughness: 0.8 }),
       );
       gutter.position.set(side * (lane.width / 2 + lane.gutterWidth / 2), -0.055, (lane.length + 0.5) / 2);
       this.laneGroup.add(gutter);
       const rail = new THREE.Mesh(
         new THREE.BoxGeometry(0.07, 0.16, lane.length + 0.5),
-        new THREE.MeshStandardMaterial({ color: '#6d7777', roughness: 1, flatShading: true }),
+        new THREE.MeshStandardMaterial({ color: '#6d7777', roughness: 0.66 }),
       );
       rail.position.set(side * (lane.width / 2 + lane.gutterWidth + 0.02), 0.02, (lane.length + 0.5) / 2);
       this.laneGroup.add(rail);
@@ -231,19 +260,19 @@ export class BowlingView {
 
     const backWall = new THREE.Mesh(
       new THREE.BoxGeometry(4.4, 2.5, 0.28),
-      new THREE.MeshStandardMaterial({ color: '#313c43', roughness: 1, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: '#313c43', roughness: 0.88 }),
     );
     backWall.position.set(0, 1.2, lane.length + 0.55);
     this.laneGroup.add(backWall);
     const sign = new THREE.Mesh(
       new THREE.BoxGeometry(2.9, 0.62, 0.12),
-      new THREE.MeshStandardMaterial({ color: '#1e2a31', roughness: 0.7, metalness: 0.1, emissive: '#1b5f74', emissiveIntensity: 0.55, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: '#1e2a31', roughness: 0.7, metalness: 0.1, emissive: '#1b5f74', emissiveIntensity: 0.55 }),
     );
     sign.position.set(0, 2.2, lane.length + 0.38);
     this.laneGroup.add(sign);
     const pit = new THREE.Mesh(
       new THREE.BoxGeometry(lane.width + lane.gutterWidth * 2, 0.35, 0.9),
-      new THREE.MeshStandardMaterial({ color: '#121a1e', roughness: 1, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: '#121a1e', roughness: 0.9 }),
     );
     pit.position.set(0, -0.22, lane.length + 0.35);
     this.laneGroup.add(pit);
@@ -251,16 +280,16 @@ export class BowlingView {
 
     for (const layout of bowlingPinLayout()) {
       const group = new THREE.Group();
-      const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#f5f1e2', roughness: 0.72, flatShading: true });
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.115, 0.31, 6), bodyMaterial);
+      const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#f5f1e2', roughness: 0.42 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.115, 0.31, 16), bodyMaterial);
       body.position.y = 0.155;
-      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.085, 0.115, 6), bodyMaterial);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.085, 0.115, 16), bodyMaterial);
       neck.position.y = 0.365;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.067, 6, 5), bodyMaterial);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.067, 12, 10), bodyMaterial);
       head.position.y = 0.46;
       const stripe = new THREE.Mesh(
-        new THREE.TorusGeometry(0.088, 0.014, 4, 8),
-        new THREE.MeshStandardMaterial({ color: '#c64d43', roughness: 0.8, flatShading: true }),
+        new THREE.TorusGeometry(0.088, 0.014, 6, 16),
+        new THREE.MeshStandardMaterial({ color: '#c64d43', roughness: 0.7 }),
       );
       stripe.rotation.x = Math.PI / 2;
       stripe.position.y = 0.27;
@@ -285,26 +314,35 @@ export class BowlingView {
 
     this.bowler.group.position.set(0, 0, -1.15);
     this.scene.add(this.bowler.group);
+    this.scene.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || part instanceof THREE.InstancedMesh) return;
+      if (!(part.material instanceof THREE.MeshStandardMaterial)) return;
+      part.castShadow = true;
+      part.receiveShadow = true;
+    });
     this.camera.position.set(0, 2.55, -5.2);
     this.camera.lookAt(0, 0.6, BOWLING_CONFIG.lane.headPinZ);
   }
 
   private buildBowler(): BowlerVisual {
     const group = new THREE.Group();
-    const bodyMaterial = new THREE.MeshStandardMaterial({ color: '#4cb89b', roughness: 1, flatShading: true });
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.62, 3, 6), bodyMaterial);
-    body.position.y = 0.72;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 7, 5), new THREE.MeshStandardMaterial({ color: '#f2c7a5', roughness: 1, flatShading: true }));
-    head.position.y = 1.32;
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.24, 6), bodyMaterial);
-    hat.position.y = 1.55;
-    const armPivot = new THREE.Group();
-    armPivot.position.set(0.24, 1.05, 0);
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.67, 5), bodyMaterial);
-    arm.position.y = -0.32;
-    armPivot.add(arm);
-    group.add(body, head, hat, armPivot);
-    return { group, arm: armPivot, body, hat, bodyMaterial };
+    const character = createPlayerCharacter('#4cb89b');
+    group.add(character.root);
+    group.add(createContactShadow());
+    group.traverse((part) => {
+      if (part instanceof THREE.Mesh && !part.userData.contactShadow) {
+        part.castShadow = true;
+        part.receiveShadow = true;
+      }
+    });
+    return {
+      group,
+      arm: character.arms[1],
+      body: character.body,
+      hat: character.hat,
+      bodyMaterial: character.bodyMaterial,
+      character,
+    };
   }
 
   private tintBowler(color: string): void {
@@ -315,5 +353,6 @@ export class BowlingView {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
+    this.postProcessing?.setSize(innerWidth, innerHeight);
   };
 }

@@ -70,6 +70,10 @@ export class BowlingMode {
     return this.active;
   }
 
+  setQuality(level: 'low' | 'medium' | 'high'): void {
+    this.view.setQuality(level);
+  }
+
   /** 0..1 while the player holds the throw button (shown as a ring on mobile). */
   get chargePower(): number {
     return this.charging ? this.power : 0;
