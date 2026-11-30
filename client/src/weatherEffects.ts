@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { WEATHER_CONFIG, type WeatherSnapshot, type WeatherType } from '../../shared/weatherConfig';
+import type { StylizedSky } from './sky';
+import { LIGHTING_CONFIG } from './lightingConfig';
 
 interface VisualState {
   skyColor: THREE.Color;
@@ -29,15 +31,15 @@ function makeVisualState(type: WeatherType): VisualState {
     skyColor: new THREE.Color(visual.skyColor),
     ambientSkyColor: new THREE.Color(visual.ambientSkyColor),
     ambientGroundColor: new THREE.Color(visual.ambientGroundColor),
-    ambientIntensity: visual.ambientIntensity,
+    ambientIntensity: visual.ambientIntensity * LIGHTING_CONFIG.weather.ambientIntensityScale,
     directionalColor: new THREE.Color(visual.directionalColor),
-    directionalIntensity: visual.directionalIntensity,
-    fogDensity: visual.fogDensity,
+    directionalIntensity: visual.directionalIntensity * LIGHTING_CONFIG.weather.directionalIntensityScale,
+    fogDensity: visual.fogDensity * LIGHTING_CONFIG.weather.fogDensityScale,
     waterTint: new THREE.Color(visual.waterTint),
     cloudOpacity: visual.cloudOpacity,
     rainIntensity: visual.rainIntensity,
     waterChop: visual.waterChop,
-    shadowRadius: visual.shadowRadius,
+    shadowRadius: visual.shadowRadius * LIGHTING_CONFIG.weather.shadowRadiusScale,
   };
 }
 
@@ -69,6 +71,7 @@ export class WeatherEffects {
   private readonly ambientLight: THREE.HemisphereLight;
   private readonly directionalLight: THREE.DirectionalLight;
   private readonly waterGeometry: THREE.BufferGeometry;
+  private readonly fogTint = new THREE.Color(LIGHTING_CONFIG.fog.horizonTint);
   private readonly waterMaterial: THREE.MeshStandardMaterial;
   private readonly scene: THREE.Scene;
   private readonly current: VisualState;
@@ -84,6 +87,7 @@ export class WeatherEffects {
     directionalLight: THREE.DirectionalLight,
     waterGeometry: THREE.BufferGeometry,
     waterMaterial: THREE.MeshStandardMaterial,
+    private readonly sky: StylizedSky,
   ) {
     this.scene = scene;
     this.ambientLight = ambientLight;
@@ -95,7 +99,10 @@ export class WeatherEffects {
     this.to = makeVisualState('clear');
     this.waterPositions = Float32Array.from(waterGeometry.attributes.position.array as ArrayLike<number>);
 
-    this.scene.fog = new THREE.FogExp2(this.current.skyColor, this.current.fogDensity);
+    this.scene.fog = new THREE.FogExp2(
+      this.current.skyColor.clone().lerp(this.fogTint, 0.4),
+      this.current.fogDensity,
+    );
 
     const rainMaterial = new THREE.MeshBasicMaterial({ color: '#d9eff4', transparent: true, opacity: 0.76, depthWrite: false });
     this.rain = new THREE.InstancedMesh(
@@ -124,8 +131,8 @@ export class WeatherEffects {
       return { mesh, material, x: Math.cos(angle) * radius, z: Math.sin(angle) * radius, phase: index / WEATHER_CONFIG.effects.rippleCount };
     });
 
-    this.cloudMaterial = new THREE.MeshStandardMaterial({ color: '#d7dfdb', roughness: 1, flatShading: true, transparent: true, opacity: 0 });
-    const cloudShape = new THREE.DodecahedronGeometry(1, 0);
+    this.cloudMaterial = new THREE.MeshStandardMaterial({ color: '#d7dfdb', roughness: 0.96, transparent: true, opacity: 0 });
+    const cloudShape = new THREE.SphereGeometry(1, 16, 12);
     const clouds = new THREE.Group();
     const cloudPositions: [number, number, number, number][] = [
       [-17, 10, -11, 2.8], [-8, 12, -20, 3.4], [7, 9, -18, 2.6], [19, 11, -5, 3.2], [12, 13, 14, 3.6],
@@ -171,10 +178,11 @@ export class WeatherEffects {
     this.current.rainIntensity = THREE.MathUtils.lerp(this.from.rainIntensity, this.to.rainIntensity, t);
     this.current.waterChop = THREE.MathUtils.lerp(this.from.waterChop, this.to.waterChop, t);
     this.current.shadowRadius = THREE.MathUtils.lerp(this.from.shadowRadius, this.to.shadowRadius, t);
+    this.sky.setColors(this.current.skyColor, this.current.ambientSkyColor);
 
     const fog = this.scene.fog;
     if (fog instanceof THREE.FogExp2) {
-      fog.color.copy(this.current.skyColor);
+      fog.color.copy(this.current.skyColor).lerp(this.fogTint, 0.4);
       fog.density = this.current.fogDensity;
     }
     if (this.scene.background instanceof THREE.Color) this.scene.background.copy(this.current.skyColor);
@@ -199,9 +207,9 @@ export class WeatherEffects {
     for (let index = 0; index < position.count; index++) {
       const offset = index * 3;
       const x = this.waterPositions[offset];
-      const z = this.waterPositions[offset + 1];
-      const originalY = this.waterPositions[offset + 2];
-      position.setZ(index, originalY + amplitude * Math.sin(time * 2.8 + x * 1.8 + z * 1.4));
+      const z = this.waterPositions[offset + 2];
+      const originalY = this.waterPositions[offset + 1];
+      position.setY(index, originalY + amplitude * Math.sin(time * 2.8 + x * 1.8 + z * 1.4));
     }
     position.needsUpdate = true;
     if (amplitude > 0.001) this.waterGeometry.computeVertexNormals();

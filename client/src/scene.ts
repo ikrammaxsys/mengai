@@ -6,6 +6,15 @@ import { ChickenFlock } from './chickenFlock';
 import { WORLD_CONFIG } from '../../shared/worldConfig';
 import { Campfire } from './campfire';
 import { WeatherEffects } from './weatherEffects';
+import { addOutdoorLighting, configureShadowQuality, createContactShadow, updateShadowFocus } from './lighting';
+import { LIGHTING_CONFIG } from './lightingConfig';
+import { standardMaterial } from './visualMaterials';
+import { createTerrainGeometry, createTerrainMaterial } from './terrain';
+import { createPondGeometry, createPondMaterial } from './water';
+import { createRockGeometry, createRockInstances, createVegetation, type Vegetation } from './vegetation';
+import { animatePlayerCharacter, createPlayerCharacter, type CharacterRig } from './characterModel';
+import { OptionalPostProcessing } from './postProcessing';
+import { StylizedSky } from './sky';
 import type { WeatherSnapshot } from '../../shared/weatherConfig';
 import type { ChickenSnapshot } from '../../shared/chickenConfig';
 import { PHOTOBOOTH_CONFIG } from './photobooth';
@@ -17,7 +26,7 @@ import type { SavedPainting } from '../../shared/painting';
 
 type CastRender = FishCast & { phase: 'casting' | 'floating' | 'reeling'; reelSeconds: number };
 type RemoteSample = { time: number; x: number; z: number; facing: number; moving: boolean };
-type Avatar = { group: THREE.Group; label: HTMLDivElement; renderedLabelMarkup: string; rod: THREE.Mesh; line: THREE.Line; bobber: THREE.Mesh; splash: THREE.Mesh[]; cast: CastRender | null; fishing: FishingState; reelActive: boolean; lineTaut: boolean; dragonBite: boolean; ferrisSeatIndex: number | null; ferrisSlot: number | null; ferrisRideStartedAt: number | null; ferrisExitQueued: boolean; samples: RemoteSample[]; targetX: number; targetZ: number; targetFacing: number; local: boolean; color: string; inPhotobooth: boolean; inUnderrun: boolean; blendOffsetX: number; blendOffsetZ: number; blendOffsetFacing: number; blendStartedAt: number; holdingFish: HeldFish | null; heldModel: THREE.Group | null; holdingPainting: SavedPainting | null; heldPaintingModel: THREE.Group | null; bodyParts: THREE.Object3D[]; paintingProps: THREE.Group | null; hat: THREE.Mesh; crown: THREE.Group; crocodileRobe: THREE.Group; speaking: boolean; crocodilesSlain: number; seatedSeatId: string | null; hasPet: boolean };
+type Avatar = { group: THREE.Group; character: CharacterRig; label: HTMLDivElement; renderedLabelMarkup: string; rod: THREE.Mesh; line: THREE.Line; bobber: THREE.Mesh; splash: THREE.Mesh[]; cast: CastRender | null; fishing: FishingState; reelActive: boolean; lineTaut: boolean; dragonBite: boolean; ferrisSeatIndex: number | null; ferrisSlot: number | null; ferrisRideStartedAt: number | null; ferrisExitQueued: boolean; samples: RemoteSample[]; targetX: number; targetZ: number; targetFacing: number; local: boolean; color: string; inPhotobooth: boolean; inUnderrun: boolean; blendOffsetX: number; blendOffsetZ: number; blendOffsetFacing: number; blendStartedAt: number; holdingFish: HeldFish | null; heldModel: THREE.Group | null; holdingPainting: SavedPainting | null; heldPaintingModel: THREE.Group | null; bodyParts: THREE.Object3D[]; paintingProps: THREE.Group | null; hat: THREE.Mesh; crown: THREE.Group; crocodileRobe: THREE.Group; speaking: boolean; crocodilesSlain: number; seatedSeatId: string | null; hasPet: boolean };
 type ChatBubble = { element: HTMLDivElement; expiresAt: number; fadeMs?: number };
 type EmojiPopup = { element: HTMLDivElement; expiresAt: number };
 type StoneVisual = { group: THREE.Group; state: StoneSnapshot['state']; x: number; z: number; color: string; carriedBy: string | null; flight: StoneFlight | null; respawnAt: number | null; splashStartedAt: number | null; splash: THREE.Mesh };
@@ -73,6 +82,10 @@ export class GameScene {
   private correctionRemaining = 0;
   private interpolationUnderruns = 0;
   private island!: THREE.Group;
+  private vegetation!: Vegetation;
+  private readonly rockGeometry = createRockGeometry();
+  private postProcessing!: OptionalPostProcessing;
+  private readonly sky = new StylizedSky();
   private ambientLight!: THREE.HemisphereLight;
   private directionalLight!: THREE.DirectionalLight;
   private waterGeometry!: THREE.BufferGeometry;
@@ -149,46 +162,44 @@ export class GameScene {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = LIGHTING_CONFIG.toneMappingExposure;
     container.appendChild(this.renderer.domElement);
     this.scene.background = new THREE.Color('#c6e5df');
-    this.scene.fog = new THREE.Fog('#c6e5df', 38, 90);
+    this.scene.fog = new THREE.FogExp2(LIGHTING_CONFIG.fog.horizonTint, LIGHTING_CONFIG.fog.mainDensity);
     this.camera.position.set(0, 14, 18);
     this.camera.lookAt(0, 0, 0);
     this.buildWorld();
+    this.postProcessing = new OptionalPostProcessing(this.renderer, this.scene, this.camera);
+    this.postProcessing.setEnabled(this.qualityLevel === 'high');
     this.playground = new Playground(this.scene);
-    this.weatherEffects = new WeatherEffects(this.scene, this.ambientLight, this.directionalLight, this.waterGeometry, this.waterMaterial);
+    this.weatherEffects = new WeatherEffects(this.scene, this.ambientLight, this.directionalLight, this.waterGeometry, this.waterMaterial, this.sky);
     this.chickens = new ChickenFlock(this.scene, this.labels);
     this.campfire = new Campfire(this.scene, this.labels);
     window.addEventListener('resize', this.onResize);
   }
 
-  private material(color: string, roughness = 1): THREE.MeshStandardMaterial { return new THREE.MeshStandardMaterial({ color, roughness, flatShading: true }); }
+  private material(color: string, roughness = 0.82): THREE.MeshStandardMaterial { return standardMaterial(color, { roughness }); }
 
   private buildWorld(): void {
-    this.ambientLight = new THREE.HemisphereLight('#f4fff4', '#8aa69a', 2.15);
-    this.scene.add(this.ambientLight);
-    this.directionalLight = new THREE.DirectionalLight('#fff6d9', 3.3);
-    this.directionalLight.position.set(-12, 22, 10);
-    this.directionalLight.castShadow = true;
-    this.directionalLight.shadow.mapSize.set(2048, 2048);
-    this.directionalLight.shadow.bias = -0.00015;
-    this.directionalLight.shadow.normalBias = 0.035;
-    this.directionalLight.shadow.radius = 3;
-    this.directionalLight.shadow.camera.left = -46; this.directionalLight.shadow.camera.right = 46; this.directionalLight.shadow.camera.top = 46; this.directionalLight.shadow.camera.bottom = -46;
-    this.directionalLight.shadow.camera.near = 1; this.directionalLight.shadow.camera.far = 60;
-    this.scene.add(this.directionalLight);
+    const lighting = addOutdoorLighting(this.scene);
+    this.ambientLight = lighting.ambient;
+    this.directionalLight = lighting.sun;
 
     this.island = new THREE.Group();
     this.scene.add(this.island);
+    this.sky.setColors(new THREE.Color('#c6e5df'), new THREE.Color('#f0e5c7'));
+    this.scene.add(this.sky.mesh);
+    this.vegetation = createVegetation(WORLD_CONFIG.trees, WORLD_CONFIG.grassRadius);
+    this.vegetation.setQuality(this.qualityLevel);
+    this.island.add(this.vegetation.group);
     this.crocodilePortal.position.set(WORLD_CONFIG.crocodilePortal.x, 0, WORLD_CONFIG.crocodilePortal.z);
     const portalPad = new THREE.Mesh(new THREE.CircleGeometry(2.25, 12), this.material('#5e6564'));
     portalPad.rotation.x = -Math.PI / 2; portalPad.position.y = 0.035; this.crocodilePortal.add(portalPad);
-    const padRing = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.12, 5, 18), new THREE.MeshStandardMaterial({ color: '#70e8df', emissive: '#1ab8b6', emissiveIntensity: 1.4, roughness: 0.45, flatShading: true }));
+    const padRing = new THREE.Mesh(new THREE.TorusGeometry(2.15, 0.12, 8, 32), new THREE.MeshStandardMaterial({ color: '#70e8df', emissive: '#1ab8b6', emissiveIntensity: 1.4, roughness: 0.45 }));
     padRing.rotation.x = Math.PI / 2; padRing.position.y = 0.08; this.crocodilePortal.add(padRing);
     const portalSurface = new THREE.Mesh(new THREE.CircleGeometry(1.38, 16), new THREE.MeshBasicMaterial({ color: '#48d9d4', transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
     portalSurface.position.set(0, 1.62, 0); this.crocodilePortalRing.add(portalSurface);
-    const portalFrame = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.16, 6, 20), new THREE.MeshStandardMaterial({ color: '#97fff0', emissive: '#1ecbc3', emissiveIntensity: 1.8, roughness: 0.35, flatShading: true }));
+    const portalFrame = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.16, 8, 32), new THREE.MeshStandardMaterial({ color: '#97fff0', emissive: '#1ecbc3', emissiveIntensity: 1.8, roughness: 0.35 }));
     portalFrame.position.set(0, 1.62, 0); this.crocodilePortalRing.add(portalFrame);
     const portalBase = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.55, 0.32), this.material('#6b7370'));
     portalBase.position.set(-1.3, 0.32, 0); this.crocodilePortal.add(portalBase);
@@ -198,37 +209,27 @@ export class GameScene {
     portalLight.position.set(0, 1.6, 0); this.crocodilePortal.add(portalLight);
     this.scene.add(this.crocodilePortal);
     this.buildBowlingAlley();
-    const ground = new THREE.Mesh(new THREE.CylinderGeometry(WORLD_CONFIG.groundRadius - 1, WORLD_CONFIG.groundRadius, 1.2, 20), this.material('#7fbd83'));
+    const ground = new THREE.Mesh(new THREE.CylinderGeometry(WORLD_CONFIG.groundRadius - 1, WORLD_CONFIG.groundRadius, 1.2, 20), this.material(LIGHTING_CONFIG.terrain.grassColor));
     ground.position.y = -0.62; ground.receiveShadow = true; ground.castShadow = true; this.island.add(ground);
-    const top = new THREE.Mesh(new THREE.CircleGeometry(WORLD_CONFIG.grassRadius, 20), this.material('#a7d38e'));
-    top.rotation.x = -Math.PI / 2; top.position.y = 0.015; top.receiveShadow = true; this.island.add(top);
-    const shore = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.6, 0.25, 12), this.material('#dfd09a'));
+    const top = new THREE.Mesh(createTerrainGeometry(WORLD_CONFIG.grassRadius, WORLD_CONFIG.trees), createTerrainMaterial());
+    top.position.y = 0.015; top.receiveShadow = true; this.island.add(top);
+    const shore = new THREE.Mesh(new THREE.CylinderGeometry(6.3, 6.6, 0.25, 12), this.material(LIGHTING_CONFIG.terrain.shoreColor));
     shore.position.y = 0.08; shore.receiveShadow = true; this.island.add(shore);
-    this.waterGeometry = new THREE.CircleGeometry(4.15, 16);
-    this.waterMaterial = new THREE.MeshStandardMaterial({ color: '#5bb7c1', roughness: 0.82, metalness: 0, flatShading: true });
+    this.waterGeometry = createPondGeometry(4.15);
+    this.waterMaterial = createPondMaterial();
     const water = new THREE.Mesh(this.waterGeometry, this.waterMaterial);
-    water.rotation.x = -Math.PI / 2; water.position.y = 0.23; this.island.add(water);
+    water.position.set(0, 0.23, 0); this.island.add(water);
     const rim = new THREE.Mesh(new THREE.TorusGeometry(4.23, 0.13, 4, 16), this.material('#e9ddaf'));
     rim.rotation.x = Math.PI / 2; rim.position.y = 0.19; this.island.add(rim);
 
-    // A small ring of low-poly trees, stones, and flowers keeps the clearing open.
-    const trees = WORLD_CONFIG.trees;
-    for (const [x, z] of trees) this.addTree(x, z, 0.75 + Math.random() * 0.35);
-    const rocks = WORLD_CONFIG.rocks;
-    for (const [x,z] of rocks) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55 + Math.random() * 0.4, 0), this.material('#9b9d80'));
-      rock.position.set(x, 0.25, z); rock.scale.y = 0.62; rock.rotation.set(Math.random(), Math.random(), Math.random()); rock.castShadow = true; this.island.add(rock);
-    }
-    for (let i = 0; i < 15; i++) {
-      const angle = i * 2.4;
-      const flower = new THREE.Mesh(new THREE.SphereGeometry(0.12, 5, 4), this.material(i % 2 ? '#f4e9b0' : '#e99a91'));
-      flower.position.set(Math.cos(angle) * (7.3 + i % 3), 0.18, Math.sin(angle) * (7.3 + i % 3)); this.island.add(flower);
-    }
+    this.island.add(createRockInstances(WORLD_CONFIG.rocks));
     for (const pebble of FISH_CONFIG.stones.pebbles) {
       const group = new THREE.Group();
-      const base = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), this.material(pebble.color));
+      const baseMaterial = this.material(pebble.color);
+      baseMaterial.color.multiplyScalar(LIGHTING_CONFIG.rocks.pickupAlbedoMultiplier);
+      const base = new THREE.Mesh(this.rockGeometry, baseMaterial);
       base.scale.set(1, 0.65, 0.82); base.castShadow = true; group.add(base);
-      const glint = new THREE.Mesh(new THREE.DodecahedronGeometry(0.105, 0), this.material('#fff8f0'));
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), this.material('#fff8f0'));
       glint.position.set(0.08, 0.08, 0.12); group.add(glint);
       group.position.set(pebble.x, 0.18, pebble.z); this.scene.add(group);
       const splash = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 4, 12), new THREE.MeshBasicMaterial({ color: '#dffaff', transparent: true, opacity: 0 }));
@@ -239,6 +240,12 @@ export class GameScene {
     this.buildJukebox();
     this.buildTheaterScreen();
     this.buildTheaterSeats();
+    this.island.traverse((part) => {
+      if (!(part instanceof THREE.Mesh) || part instanceof THREE.InstancedMesh) return;
+      if (!(part.material instanceof THREE.MeshStandardMaterial)) return;
+      part.castShadow = true;
+      part.receiveShadow = true;
+    });
   }
 
   private buildBowlingAlley(): void {
@@ -250,7 +257,7 @@ export class GameScene {
     pad.rotation.x = -Math.PI / 2;
     pad.position.y = 0.03;
     group.add(pad);
-    const laneMat = this.material('#c7a66c');
+    const laneMat = this.material('#c7a66c', 0.38);
     const lane = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.09, 2.6), laneMat);
     lane.position.set(0, 0.11, 0.7);
     lane.rotation.x = -0.03;
@@ -265,21 +272,21 @@ export class GameScene {
     }
     const board = new THREE.Mesh(
       new THREE.BoxGeometry(3.35, 0.9, 0.15),
-      new THREE.MeshStandardMaterial({ color: '#223b3c', emissive: '#17636b', emissiveIntensity: 0.5, roughness: 0.6, flatShading: true }),
+      new THREE.MeshStandardMaterial({ color: '#223b3c', emissive: '#17636b', emissiveIntensity: 0.5, roughness: 0.6 }),
     );
     board.position.set(0, 2.2, -1.1);
     group.add(board);
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.08, 0.04), new THREE.MeshStandardMaterial({ color: '#ffe27a', emissive: '#a9821a', emissiveIntensity: 0.9, roughness: 0.5, flatShading: true }));
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.08, 0.04), new THREE.MeshStandardMaterial({ color: '#ffe27a', emissive: '#a9821a', emissiveIntensity: 0.9, roughness: 0.5 }));
     stripe.position.set(0, 1.84, -1.0);
     group.add(stripe);
     const pinMaterial = this.material('#f5f1e2');
     for (let index = 0; index < 3; index++) {
       const pin = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.18, 0.48, 6), pinMaterial);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.18, 0.48, 14), pinMaterial);
       body.position.y = 0.24;
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 6, 5), pinMaterial);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), pinMaterial);
       head.position.y = 0.53;
-      const band = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.022, 4, 8), this.material('#c64d43'));
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.135, 0.022, 6, 16), this.material('#c64d43'));
       band.rotation.x = Math.PI / 2;
       band.position.y = 0.39;
       pin.add(body, head, band);
@@ -287,8 +294,8 @@ export class GameScene {
       group.add(pin);
     }
     const ball = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.26, 1),
-      new THREE.MeshStandardMaterial({ color: '#3b4f95', roughness: 0.45, metalness: 0.05, flatShading: true }),
+      new THREE.SphereGeometry(0.26, 16, 12),
+      new THREE.MeshStandardMaterial({ color: '#3b4f95', roughness: 0.3, metalness: 0.04 }),
     );
     ball.position.set(0.62, 0.3, 0.55);
     group.add(ball);
@@ -352,7 +359,7 @@ export class GameScene {
 
   private buildTheaterSeats(): void {
     const wood = this.material('#805b42');
-    const occupiedMaterial = new THREE.MeshStandardMaterial({ color: '#e4b65c', emissive: '#8a5a13', emissiveIntensity: 0.5, flatShading: true });
+    const occupiedMaterial = new THREE.MeshStandardMaterial({ color: '#e4b65c', emissive: '#8a5a13', emissiveIntensity: 0.5 });
     for (const seat of THEATER_SEATS) {
       const cushion = this.material('#668b73');
       const group = new THREE.Group();
@@ -844,34 +851,18 @@ export class GameScene {
     const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; return texture;
   }
 
-  private addTree(x: number, z: number, scale: number): void {
-    const group = new THREE.Group(); group.position.set(x, 0, z); group.scale.setScalar(scale);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.35, 6), this.material('#90694a'));
-    trunk.position.y = 0.67; trunk.castShadow = true; group.add(trunk);
-    const foliage = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.5, 7), this.material('#4f9972'));
-    foliage.position.y = 2.05; foliage.castShadow = true; group.add(foliage);
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(0.82, 1.8, 7), this.material('#68ad7b'));
-    crown.position.y = 2.85; crown.castShadow = true; group.add(crown);
-    this.island.add(group);
-  }
-
   private makeAvatar(player: PlayerSnapshot, local: boolean): Avatar {
     const group = new THREE.Group();
     const visualRoot = new THREE.Group();
     group.add(visualRoot);
-    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 0.65, 3, 6), this.material(player.color));
-    body.position.y = 0.8; body.castShadow = true; body.visible = !local || !this.firstPersonView; visualRoot.add(body);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), this.material('#f2c7a5'));
-    head.position.set(0, 1.55, 0.04); head.castShadow = true; head.visible = !local || !this.firstPersonView; visualRoot.add(head);
-    const hat = new THREE.Mesh(new THREE.ConeGeometry(0.37, 0.35, 7), this.material(player.color));
-    hat.position.set(0, 1.86, 0.04); hat.castShadow = true; hat.visible = !local || !this.firstPersonView; visualRoot.add(hat);
+    group.add(createContactShadow());
+    const character = createPlayerCharacter(player.color);
+    visualRoot.add(character.root);
+    const hat = character.hat;
     const crown = this.createCrown();
     crown.visible = false; visualRoot.add(crown);
     const crocodileRobe = this.createCrocodileRobe();
     crocodileRobe.visible = false; visualRoot.add(crocodileRobe);
-    const face = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), this.material('#344b45'));
-    face.position.set(0.11, 1.57, 0.31); face.visible = !local || !this.firstPersonView; visualRoot.add(face);
-
     const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 1.25, 5), this.material('#765b40'));
     rod.position.set(0.48, 1.2, 0.18); rod.rotation.z = -0.42; rod.visible = false; visualRoot.add(rod);
     const noteColors = ['#a8ead1', '#f4b8cb', '#f4dc8c', '#a8d7f0'];
@@ -905,12 +896,18 @@ export class GameScene {
     const paintingProps = new THREE.Group();
     paintingProps.visible = false;
     visualRoot.add(paintingProps);
+    visualRoot.traverse((part) => {
+      if (part instanceof THREE.Mesh) {
+        part.castShadow = true;
+        part.receiveShadow = true;
+      }
+    });
     const avatar: Avatar = {
       group, label, renderedLabelMarkup: '', rod,
       line, bobber, splash, cast: null, fishing: player.fishing, reelActive: player.fishing === 'fighting', lineTaut: player.fishing === 'fighting', dragonBite: false,
       ferrisSeatIndex: player.ferrisSeatIndex ?? null, ferrisSlot: player.ferrisSlot ?? null, ferrisRideStartedAt: player.ferrisRideStartedAt ?? null, ferrisExitQueued: player.ferrisExitQueued ?? false,
       samples: [], targetX: player.x, targetZ: player.z, targetFacing: player.facing, local, color: player.color, inPhotobooth: player.inPhotobooth ?? false, inUnderrun: false, blendOffsetX: 0, blendOffsetZ: 0, blendOffsetFacing: 0, blendStartedAt: 0,
-      holdingFish: null, heldModel: null, holdingPainting: null, heldPaintingModel: null, bodyParts: [body, head, hat, face, crown, crocodileRobe, danceNote], paintingProps, hat, crown, crocodileRobe, speaking: false, crocodilesSlain, seatedSeatId: null, hasPet: player.hasPet,
+      holdingFish: null, heldModel: null, holdingPainting: null, heldPaintingModel: null, bodyParts: [character.root, crown, crocodileRobe, danceNote], paintingProps, hat, crown, crocodileRobe, character, speaking: false, crocodilesSlain, seatedSeatId: null, hasPet: player.hasPet,
     };
     this.avatarDance.set(player.id, { root: visualRoot, note: danceNote, moving: player.moving, phase: Math.random() * Math.PI * 2, speed: 0.9 + Math.random() * 0.2, blend: 0 });
     group.position.set(player.x, 0, player.z);
@@ -984,6 +981,7 @@ export class GameScene {
     const group = new THREE.Group();
     const tail = new THREE.Group();
     const model = populateCrocodileModel(group, tail);
+    group.add(createContactShadow());
     const collar = new THREE.Mesh(
       new THREE.TorusGeometry(0.5, 0.1, 5, 12),
       this.material('#e5b13a', 0.72),
@@ -1002,6 +1000,7 @@ export class GameScene {
     this.scene.remove(pet.group);
     pet.group.traverse((part) => {
       if (!(part instanceof THREE.Mesh)) return;
+      if (part.userData.contactShadow) return;
       part.geometry.dispose();
       const materials = Array.isArray(part.material) ? part.material : [part.material];
       for (const material of materials) material.dispose();
@@ -1145,6 +1144,7 @@ export class GameScene {
       this.camera.position.copy(this.photoboothCameraPosition);
       this.camera.lookAt(this.photoboothCameraTarget);
       this.camera.updateMatrixWorld();
+      this.sky.follow(this.camera.position);
     }
   }
 
@@ -1171,18 +1171,18 @@ export class GameScene {
 
   private createCrown(): THREE.Group {
     const crown = new THREE.Group();
-    const gold = this.material('#e5b13a', 0.72);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.31, 0.14, 8), gold);
+    const gold = new THREE.MeshStandardMaterial({ color: '#e5b13a', metalness: 0.48, roughness: 0.34 });
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.255, 0.31, 0.14, 24), gold);
     band.position.y = 1.87; band.castShadow = true; crown.add(band);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.027, 4, 8), gold);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.027, 8, 24), gold);
     rim.rotation.x = Math.PI / 2; rim.position.y = 1.94; rim.castShadow = true; crown.add(rim);
     for (let index = 0; index < 5; index++) {
       const angle = index / 5 * Math.PI * 2;
-      const point = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.2, 4), gold);
+      const point = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.2, 10), gold);
       point.position.set(Math.cos(angle) * 0.21, 2.015, Math.sin(angle) * 0.21);
       point.castShadow = true; crown.add(point);
     }
-    const gem = new THREE.Mesh(new THREE.DodecahedronGeometry(0.055, 0), this.material('#e87962', 0.6));
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.055, 12, 10), new THREE.MeshStandardMaterial({ color: '#e87962', metalness: 0.15, roughness: 0.3 }));
     gem.position.set(0, 1.88, 0.29); crown.add(gem);
     return crown;
   }
@@ -1191,11 +1191,11 @@ export class GameScene {
     const robe = new THREE.Group();
     const cloth = this.material('#315a48');
     const gold = this.material('#d8b45c', 0.72);
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 1.3, 7, 1, true), cloth);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.56, 1.3, 20, 1, true), cloth);
     body.position.y = 0.68; body.castShadow = true; body.receiveShadow = true; robe.add(body);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.415, 0.035, 3, 7), gold);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.415, 0.035, 8, 24), gold);
     collar.rotation.x = Math.PI / 2; collar.position.y = 1.28; collar.castShadow = true; robe.add(collar);
-    const hem = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.025, 3, 7), gold);
+    const hem = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.025, 8, 24), gold);
     hem.rotation.x = Math.PI / 2; hem.position.y = 0.07; hem.castShadow = true; robe.add(hem);
     const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.105, 0), gold);
     crest.position.set(0, 1.03, 0.48); crest.scale.set(1, 1.2, 0.55); crest.castShadow = true; robe.add(crest);
@@ -1267,22 +1267,16 @@ export class GameScene {
   setQuality(level: 'high' | 'medium' | 'low'): void {
     if (this.qualityLevel === level) return;
     this.qualityLevel = level;
+    this.vegetation.setQuality(level);
+    this.postProcessing.setEnabled(level === 'high');
     const pixelRatio = level === 'low'
       ? 1
       : level === 'medium' ? Math.min(devicePixelRatio, 1.5) : Math.min(devicePixelRatio, 2);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(innerWidth, innerHeight);
-    const shadows = level !== 'low';
-    this.renderer.shadowMap.enabled = shadows;
-    this.directionalLight.castShadow = shadows;
-    if (shadows) {
-      const size = level === 'medium' ? 1024 : 2048;
-      if (this.directionalLight.shadow.mapSize.x !== size) {
-        this.directionalLight.shadow.mapSize.set(size, size);
-        this.directionalLight.shadow.map?.dispose();
-        this.directionalLight.shadow.map = null;
-      }
-    }
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = level !== 'low';
+    configureShadowQuality(this.directionalLight, level);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
   }
@@ -1866,6 +1860,7 @@ export class GameScene {
 
   render(deltaSeconds = 1 / 60): void {
     const serverNow = Date.now() + this.serverClockOffset;
+    this.vegetation.update(serverNow * 0.001);
     this.playground.render(serverNow, this.ferrisWheelStartedAt);
     const portalPulse = Math.sin(serverNow * 0.0025);
     this.crocodilePortalRing.rotation.y = Math.sin(serverNow * 0.0007) * 0.12;
@@ -1878,6 +1873,7 @@ export class GameScene {
       this.updateTheaterCamera(local, performance.now(), deltaSeconds);
     }
     this.camera.updateMatrixWorld();
+    if (local) updateShadowFocus(this.directionalLight, local.group.position);
     this.updateJukeboxEffect(deltaSeconds, serverNow);
     this.updateTheaterLabel();
     this.updateTheaterScreenVisibility();
@@ -1901,6 +1897,7 @@ export class GameScene {
       if (!avatar.local) this.applyFerrisSeatPose(avatar, serverNow);
       const dance = this.avatarDance.get(id);
       if (dance) this.updateAvatarDance(avatar, dance, serverNow, deltaSeconds);
+      animatePlayerCharacter(avatar.character, serverNow * 0.001, dance?.moving ?? false, deltaSeconds);
       this.renderCast(avatar, serverNow);
       this.updatePet(id, avatar, serverNow, deltaSeconds);
       const labelHeight = avatar.ferrisSeatIndex === null ? 2.2 : avatar.group.position.y + 2.2;
@@ -2003,7 +2000,7 @@ export class GameScene {
     this.chickens.render(serverNow, this.camera);
     this.campfire.render(serverNow, this.camera, this.getPosition());
     this.weatherEffects.update(serverNow, this.camera);
-    this.renderer.render(this.scene, this.camera);
+    this.postProcessing.render();
   }
 
   private renderStones(now: number): void {
@@ -2072,5 +2069,5 @@ export class GameScene {
     return value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);
   }
   private angleDelta(a: number, b: number): number { return Math.atan2(Math.sin(b - a), Math.cos(b - a)); }
-  private onResize = (): void => { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight); };
+  private onResize = (): void => { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); this.renderer.setSize(innerWidth, innerHeight); this.postProcessing?.setSize(innerWidth, innerHeight); };
 }

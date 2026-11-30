@@ -33,9 +33,9 @@ export class EaselMesh {
 
   private buildEasel(): void {
     const materials = {
-      wood: new THREE.MeshStandardMaterial({ color: '#6b4423', roughness: 0.8, flatShading: true }),
-      white: new THREE.MeshStandardMaterial({ color: '#f5f1e8', roughness: 0.6, flatShading: true }),
-      linen: new THREE.MeshStandardMaterial({ color: '#f9f7f1', roughness: 0.95, flatShading: true }),
+      wood: new THREE.MeshStandardMaterial({ color: '#805638', roughness: 0.78 }),
+      white: new THREE.MeshStandardMaterial({ color: '#f5f1e8', roughness: 0.48 }),
+      linen: new THREE.MeshStandardMaterial({ color: '#f9f7f1', roughness: 0.88 }),
     };
 
     const addStandBeam = (
@@ -47,7 +47,7 @@ export class EaselMesh {
       const direction = top.clone().sub(bottom);
       const length = direction.length();
       const beam = new THREE.Mesh(
-        new THREE.BoxGeometry(thickness, length, thickness),
+        new THREE.CapsuleGeometry(thickness / 2, Math.max(0.01, length - thickness), 4, 10),
         materials.wood,
       );
       beam.name = name;
@@ -164,7 +164,6 @@ export class EaselMesh {
       map: texture,
       roughness: 0.85,
       metalness: 0,
-      flatShading: true,
       side: THREE.DoubleSide,
       transparent: false,
       depthWrite: true,
