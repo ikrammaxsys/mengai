@@ -10,11 +10,14 @@ import { TokenVerifier } from 'livekit-server-sdk';
 const port = 3301;
 const dataFile = join(tmpdir(), `mengai-smoke-${process.pid}.json`);
 const paintingDataFile = join(tmpdir(), `mengai-smoke-paintings-${process.pid}.json`);
+let serverOutput = '';
 function startServer() {
-  return spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/src/index.ts'], {
+  serverOutput = '';
+  const child = spawn(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'server/src/index.ts'], {
     env: {
       ...process.env,
       NODE_ENV: 'development',
+      MONEY_OVERRIDE_COINS: '20000',
       PORT: String(port),
       GAME_DATA_FILE: dataFile,
       PAINTING_DATA_FILE: paintingDataFile,
@@ -22,8 +25,12 @@ function startServer() {
       LIVEKIT_API_KEY: 'smoke-livekit-key',
       LIVEKIT_API_SECRET: 'smoke-livekit-secret',
     },
-    stdio: 'ignore',
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on('data', (chunk) => { serverOutput = (serverOutput + String(chunk)).slice(-4000); });
+  }
+  return child;
 }
 function stopServer(processHandle) {
   if (process.platform === 'win32') spawnSync('taskkill.exe', ['/PID', String(processHandle.pid), '/T', '/F'], { stdio: 'ignore' });
@@ -35,7 +42,7 @@ const clients = [];
 async function connect() {
   let socket;
   let connected = false;
-  for (let attempt = 0; attempt < 50 && !connected; attempt++) {
+  for (let attempt = 0; attempt < 150 && !connected && server.exitCode === null; attempt++) {
     socket = new WebSocket(`ws://127.0.0.1:${port}`);
     try {
       await new Promise((resolve, reject) => {
@@ -48,7 +55,7 @@ async function connect() {
       await delay(100);
     }
   }
-  assert.ok(connected, 'server did not start');
+  assert.ok(connected, `server did not start\n${serverOutput}`);
   socket.messages = [];
   socket.on('message', (data) => socket.messages.push(JSON.parse(String(data))));
   clients.push(socket);
@@ -137,6 +144,10 @@ try {
   assert.equal(riverJoined.weather.type, 'clear');
   assert.ok(riverJoined.weather.endsAt > riverJoined.weather.startedAt);
   const initialRiver = riverJoined.players.find((player) => player.id === riverJoined.selfId);
+  assert.ok(riverJoined.shop && riverJoined.shopConfig);
+  assert.equal(initialRiver.shop, undefined, 'public presence omits wallet and ownership');
+  river.send(JSON.stringify({ type: 'shop_open' }));
+  await waitFor(river, 'shop_error', (message) => /closer/i.test(message.message));
   river.moveSeq = 0;
   assert.ok(riverJoined.chickens.length >= 5 && riverJoined.chickens.length <= 8);
   const chickenState = await waitFor(river, 'chicken_state');
@@ -421,7 +432,7 @@ try {
   river.close();
   await delay(150);
   const returning = await connect();
-  returning.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: riverJoined.resumeToken }));
+  returning.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: riverJoined.resumeToken, ownerKey: riverJoined.ownerKey }));
   const returned = await waitFor(returning, 'joined');
   assert.equal(returned.selfId, riverJoined.selfId, 'reconnect should reclaim the same player ID');
   const returnedPlayer = returned.players.find((player) => player.id === returned.selfId);
@@ -438,7 +449,7 @@ try {
   returning.close();
   await delay(100);
   const paintingResume = await connect();
-  paintingResume.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: returned.resumeToken }));
+  paintingResume.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: returned.resumeToken, ownerKey: riverJoined.ownerKey }));
   const paintingResumedJoin = await waitFor(paintingResume, 'joined');
   assert.equal(paintingResumedJoin.players.find((player) => player.id === paintingResumedJoin.selfId)?.holdingPainting?.id, painting.id,
     'reconnect should restore the held painting in the room snapshot');
@@ -450,6 +461,8 @@ try {
   server = startServer();
   const afterRestart = await connect();
   afterRestart.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River' }));
+  await waitFor(afterRestart, 'error', (message) => /save key/i.test(message.message));
+  afterRestart.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', ownerKey: riverJoined.ownerKey }));
   const restartedJoin = await waitFor(afterRestart, 'joined');
   assert.ok(restartedJoin.leaderboard.some((entry) => entry.id === caught.entry.id), 'server restart should reload room leaderboard history');
   assert.equal(restartedJoin.personalBest.id, caught.entry.id, 'server restart should reload personal best');
@@ -531,7 +544,58 @@ try {
   await waitFor(theaterOwner, 'theater:signal', (message) => message.signalType === 'viewer' && message.fromId === theaterWatcherJoined.selfId);
   theaterOwner.close();
   await waitFor(theaterWatcher, 'theater:state', (message) => message.state.mode === 'none');
-  console.log('Smoke test passed: multiplayer gameplay, painting persistence and holding, screen/PDF state, reconnect and JSON restart restoration, and shared arena entry.');
+
+  const rider = await connect();
+  rider.send(JSON.stringify({ type: 'join', room: 'ride-test', name: 'Rider' }));
+  const riderJoined = await waitFor(rider, 'joined');
+  const observer = await connect();
+  observer.send(JSON.stringify({ type: 'join', room: 'ride-test', name: 'Observer' }));
+  await waitFor(observer, 'joined');
+  const rideAction = (type, fields = {}) => rider.send(JSON.stringify({ type, ...fields }));
+  rideAction('transport_summon', { itemId: 'brown-horse' });
+  await waitFor(rider, 'notice', (message) => /own/.test(message.message));
+  const start = riderJoined.players.find((player) => player.id === riderJoined.selfId);
+  await walkTo(rider, start, 7, -8);
+  const east = await waitForPlayerAt(rider, riderJoined.selfId, 7, -8);
+  await walkTo(rider, east, -7.5, -10.5);
+  const stall = await waitForPlayerAt(rider, riderJoined.selfId, -7.5, -10.5);
+  rideAction('buy_item', { itemId: 'brown-horse' });
+  await waitFor(rider, 'shop_purchase', (message) => message.shop.ownedItems.includes('brown-horse'));
+  await walkTo(rider, stall, 3, -17.5);
+  const clearGround = await waitForPlayerAt(rider, riderJoined.selfId, 3, -17.5);
+  await turnInPlace(rider, clearGround, 0);
+  rideAction('transport_summon', { itemId: 'brown-horse' });
+  const riderState = (message) => message.players.find((player) => player.id === riderJoined.selfId);
+  await waitFor(observer, 'state', (message) => riderState(message)?.transport?.itemId === 'brown-horse');
+  rideAction('transport_mount');
+  await waitFor(observer, 'state', (message) => riderState(message)?.transport?.mounted === true);
+  for (let index = 0; index < 18; index++) {
+    rideAction('transport_input', { forward: 1, turn: 0, boost: true });
+    await delay(70);
+  }
+  await waitFor(observer, 'state', (message) => {
+    const ride = riderState(message)?.transport;
+    return ride?.mounted && Math.abs(ride.x - 3) < 0.5 && ride.z > -13 && ride.speed > 0.5;
+  });
+  rideAction('fish_cast', { targetX: 0, targetZ: 0 });
+  await waitFor(rider, 'notice', (message) => /Dismount/.test(message.message));
+  const brakeAt = Date.now();
+  for (let index = 0; index < 7; index++) {
+    rideAction('transport_input', { forward: 0, turn: 0, brake: true });
+    await delay(70);
+  }
+  await waitFor(observer, 'state', (message) => {
+    const ride = riderState(message)?.transport;
+    return message.serverTime >= brakeAt && ride?.mounted && Math.abs(ride.speed) <= 0.3;
+  });
+  const dismountAt = Date.now();
+  rideAction('transport_dismount');
+  await waitFor(observer, 'state', (message) => riderState(message)?.transport?.mounted === false
+    && riderState(message)?.transport?.speed === 0 && message.serverTime >= dismountAt);
+  const recallAt = Date.now();
+  rideAction('transport_recall');
+  await waitFor(observer, 'state', (message) => riderState(message)?.transport === null && message.serverTime >= recallAt);
+  console.log('Smoke test passed: multiplayer gameplay, painting, reconnect and restart, shared arena entry, and transportation purchase, synchronization, riding and recall.');
 } finally {
   for (const socket of clients) socket.close();
   stopServer(server);

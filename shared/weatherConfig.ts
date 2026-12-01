@@ -1,4 +1,5 @@
 import type { FishSpeciesId } from './fishConfig.js';
+import { VISUAL_THEME } from './visualTheme.js';
 
 export const WEATHER_TYPES = ['clear', 'cloudy', 'rain', 'fog', 'storm'] as const;
 export type WeatherType = (typeof WEATHER_TYPES)[number];
@@ -36,8 +37,8 @@ export const WEATHER_CONFIG = {
     clear: {
       name: 'Clear', emoji: '☀️', toast: 'The skies are clearing ☀️', hint: 'Common fish are biting 🎣',
       visuals: {
-        skyColor: '#c6e5df', ambientSkyColor: '#f4fff4', ambientGroundColor: '#8aa69a', ambientIntensity: 2.15,
-        directionalColor: '#fff6d9', directionalIntensity: 3.3, fogDensity: 0.009, waterTint: '#5bb7c1',
+        skyColor: VISUAL_THEME.sky, ambientSkyColor: VISUAL_THEME.ambientSky, ambientGroundColor: VISUAL_THEME.ambientGround, ambientIntensity: VISUAL_THEME.ambientIntensity,
+        directionalColor: VISUAL_THEME.sunlight, directionalIntensity: VISUAL_THEME.sunlightIntensity, fogDensity: 0.009, waterTint: VISUAL_THEME.water,
         cloudOpacity: 0, rainIntensity: 0, waterChop: 0, shadowRadius: 3,
       },
       fishing: {

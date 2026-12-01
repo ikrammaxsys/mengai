@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WEATHER_CONFIG, type WeatherSnapshot, type WeatherType } from '../../shared/weatherConfig';
+import { VISUAL_THEME } from '../../shared/visualTheme';
 import type { StylizedSky } from './sky';
 import { LIGHTING_CONFIG } from './lightingConfig';
 
@@ -80,6 +81,12 @@ export class WeatherEffects {
   private weatherType: WeatherType = 'clear';
   private weatherStartedAt = 0;
   private transitionStartedAt = 0;
+  private particleScale = 1;
+  private readonly twilightSky = new THREE.Color('#dda995');
+  private readonly nightSky = new THREE.Color('#627997');
+  private readonly twilightSun = new THREE.Color('#ffc192');
+  private readonly nightSun = new THREE.Color('#a6c1f1');
+  private readonly nightWater = new THREE.Color('#4d789b');
 
   constructor(
     scene: THREE.Scene,
@@ -180,6 +187,7 @@ export class WeatherEffects {
     this.current.shadowRadius = THREE.MathUtils.lerp(this.from.shadowRadius, this.to.shadowRadius, t);
     this.sky.setColors(this.current.skyColor, this.current.ambientSkyColor);
 
+    this.applyDaylight(serverNow);
     const fog = this.scene.fog;
     if (fog instanceof THREE.FogExp2) {
       fog.color.copy(this.current.skyColor).lerp(this.fogTint, 0.4);
@@ -200,6 +208,23 @@ export class WeatherEffects {
     this.updateClouds(serverNow);
   }
 
+  private applyDaylight(serverNow: number): void {
+    const { enabled, utcOffsetHours, sunrise, sunset } = VISUAL_THEME.daylight;
+    if (!enabled) return;
+    const hour = ((serverNow / 3_600_000 + utcOffsetHours) % 24 + 24) % 24;
+    const daylight = THREE.MathUtils.smoothstep(hour, sunrise - 0.85, sunrise + 0.68)
+      * (1 - THREE.MathUtils.smoothstep(hour, sunset - 0.68, sunset + 0.85));
+    const dusk = 1 - THREE.MathUtils.smoothstep(Math.min(Math.abs(hour - sunrise), Math.abs(hour - sunset)), 0.02, 1.1);
+    const night = 1 - daylight;
+    const clear = 1 - this.current.rainIntensity * 0.65;
+    this.current.skyColor.lerp(this.nightSky, night * 0.88).lerp(this.twilightSky, dusk * 0.52 * clear);
+    this.current.directionalColor.lerp(this.nightSun, night).lerp(this.twilightSun, dusk * 0.65 * clear);
+    this.current.ambientSkyColor.lerp(this.nightSun, night * 0.65);
+    this.current.ambientIntensity *= 1 - night * 0.24;
+    this.current.directionalIntensity *= 1 - night * 0.56;
+    this.current.waterTint.lerp(this.nightWater, night * 0.58);
+  }
+
   private updateWaterChop(serverNow: number): void {
     const position = this.waterGeometry.attributes.position as THREE.BufferAttribute;
     const amplitude = this.current.waterChop;
@@ -215,9 +240,13 @@ export class WeatherEffects {
     if (amplitude > 0.001) this.waterGeometry.computeVertexNormals();
   }
 
+  setQuality(level: 'high' | 'medium' | 'low'): void {
+    this.particleScale = level === 'high' ? 1 : level === 'medium' ? 0.65 : 0.32;
+  }
+
   private updateRain(serverNow: number, camera: THREE.Camera | null): void {
     const intensity = this.current.rainIntensity;
-    const count = Math.round(this.rainSeeds.length * intensity);
+    const count = Math.round(this.rainSeeds.length * intensity * this.particleScale);
     this.rain.count = count;
     (this.rain.material as THREE.MeshBasicMaterial).opacity = 0.76 * intensity;
     this.rain.visible = count > 0;
@@ -243,9 +272,10 @@ export class WeatherEffects {
 
   private updateRipples(serverNow: number): void {
     const intensity = this.current.rainIntensity;
-    for (const ripple of this.ripples) {
+    const count = Math.ceil(this.ripples.length * this.particleScale);
+    for (const [index, ripple] of this.ripples.entries()) {
       const phase = (serverNow / WEATHER_CONFIG.effects.rippleLifetimeMs + ripple.phase) % 1;
-      const active = intensity > 0.025 && phase < 0.94;
+      const active = index < count && intensity > 0.025 && phase < 0.94;
       ripple.mesh.visible = active;
       if (!active) continue;
       ripple.mesh.position.x = ripple.x;

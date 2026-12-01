@@ -109,8 +109,8 @@ export function createVegetation(
   bushes.castShadow = true;
   group.add(bushes);
 
-  const grassGeometry = new THREE.ConeGeometry(0.055, 0.4, 4, 1);
-  grassGeometry.translate(0, 0.2, 0);
+  const grassGeometry = new THREE.ConeGeometry(0.055, 0.27, 4, 1);
+  grassGeometry.translate(0, 0.135, 0);
   const wind = { value: 0 };
   const grassMaterial = new THREE.MeshStandardMaterial({
     color: LIGHTING_CONFIG.terrain.grassBladeColor,
@@ -126,11 +126,13 @@ export function createVegetation(
       );
   };
   grassMaterial.customProgramCacheKey = () => 'mengai-instanced-grass-wind-v1';
-  const grassCapacity = 1400;
+  const grassCapacity = 690;
   const grass = new THREE.InstancedMesh(grassGeometry, grassMaterial, grassCapacity);
   grass.frustumCulled = false;
+  const grassInnerRadius = LIGHTING_CONFIG.terrain.pondEdgeRadius + LIGHTING_CONFIG.terrain.pondEdgeWidth;
+  const grassOuterRadius = worldRadius - 3;
   for (let index = 0; index < grassCapacity; index++) {
-    const radius = Math.sqrt(randomUnit(index + 1100)) * (worldRadius - 3);
+    const radius = Math.sqrt(THREE.MathUtils.lerp(grassInnerRadius ** 2, grassOuterRadius ** 2, randomUnit(index + 1100)));
     const angle = randomUnit(index + 1200) * Math.PI * 2;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
@@ -198,7 +200,7 @@ export function createVegetation(
       wind.value = timeSeconds;
     },
     setQuality(quality: VisualQuality): void {
-      grass.count = quality === 'low' ? 350 : quality === 'medium' ? 850 : grassCapacity;
+      grass.count = quality === 'low' ? 180 : quality === 'medium' ? 400 : grassCapacity;
     },
   };
 }

@@ -4,6 +4,8 @@ import type { CatchRecord } from './inventory.js';
 import type { SavedPainting } from '../../shared/painting.js';
 import type { WeatherSnapshot } from '../../shared/weatherConfig.js';
 import type { ChickenAgent, ChickenSnapshot } from '../../shared/chickenConfig.js';
+import type { ShopEquipped, ShopPlayerData } from './shop.js';
+import type { TransportState } from '../../shared/transport.js';
 
 export type FishingState = 'idle' | 'casting' | 'waiting' | 'bite' | 'fighting' | 'reeling';
 
@@ -144,6 +146,11 @@ export interface Player {
   holdingPainting: SavedPainting | null;
   resumeHoldingCatchId: string | null;
   resumeHoldingPaintingId: string | null;
+  shop: ShopPlayerData;
+  chairSeated: boolean;
+  transport?: TransportState;
+  transportSummonedAt?: number;
+  transportInput?: { forward: number; turn: number; boost: boolean; brake: boolean; at: number };
   socket: WebSocket;
 }
 
@@ -234,6 +241,9 @@ export interface PlayerSnapshot {
   ferrisSlot?: number | null;
   ferrisRideStartedAt?: number | null;
   ferrisExitQueued?: boolean;
+  equipped?: ShopEquipped;
+  chairSeated?: boolean;
+  transport?: TransportState | null;
 }
 
 export type { ChickenSnapshot };

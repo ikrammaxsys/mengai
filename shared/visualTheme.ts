@@ -1,0 +1,23 @@
+export const VISUAL_THEME = {
+  sky: '#c5e1e9',
+  grass: '#a8c99b',
+  grassEdge: '#86ad85',
+  foliage: ['#4e806c', '#76a98b', '#95bfa0'],
+  sand: '#ddd2ae',
+  path: '#d6c5a3',
+  wood: '#92765e',
+  lightWood: '#c6a583',
+  stone: '#a7b3ac',
+  water: '#78bfc5',
+  ambientSky: '#f4fff4',
+  ambientGround: '#8aa69a',
+  ambientIntensity: 1.95,
+  sunlight: '#fff1d5',
+  sunlightIntensity: 2.75,
+  daylight: {
+    enabled: true,
+    utcOffsetHours: 8,
+    sunrise: 6.5,
+    sunset: 19,
+  },
+} as const;

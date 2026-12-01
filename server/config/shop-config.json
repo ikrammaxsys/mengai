@@ -1,0 +1,34 @@
+{
+  "stall": { "x": -7.5, "z": -10.5, "interactionRadius": 3.2 },
+  "weightFactor": { "baseline": 0.7, "weightRange": 0.6 },
+  "dailySell": { "tiers": [
+    { "through": 20, "payFactor": 1 },
+    { "through": 40, "payFactor": 0.5 },
+    { "through": 100, "payFactor": 0.25 }
+  ] },
+  "confirmThresholdCoins": 100,
+  "trophyValue": 500,
+  "transportCooldownMs": 3500,
+  "baseValues": {
+    "bluegill": 12, "rainbow-trout": 22, "largemouth-bass": 34, "common-carp": 46,
+    "golden-koi": 125, "todak": 58, "buntal": 24, "pari": 38, "ikan-bulan": 75, "ikan-naga": 180
+  },
+  "items": [
+    { "id": "straw-hat", "name": "Straw Hat", "slot": "head", "price": 60, "scrap": 0, "prerequisite": null, "requiredFish": null },
+    { "id": "fishing-vest", "name": "Fishing Vest", "slot": "body", "price": 100, "scrap": 0, "prerequisite": null, "requiredFish": null },
+    { "id": "fiberglass-rod", "name": "Fiberglass Rod", "slot": "rodSkin", "price": 140, "scrap": 2, "prerequisite": null, "requiredFish": null },
+    { "id": "golden-rod", "name": "Golden Rod", "slot": "rodSkin", "price": 450, "scrap": 5, "prerequisite": "fiberglass-rod", "requiredFish": { "species": "golden-koi", "count": 1 } },
+    { "id": "gold-bobber", "name": "Gold Bobber", "slot": "bobber", "price": 90, "scrap": 1, "prerequisite": null, "requiredFish": null },
+    { "id": "umbrella", "name": "Rain Umbrella", "slot": "held", "price": 120, "scrap": 2, "prerequisite": null, "requiredFish": null },
+    { "id": "fishing-chair", "name": "Fishing Chair", "slot": "chair", "price": 180, "scrap": 3, "prerequisite": null, "requiredFish": null },
+    { "id": "tide-bucket-hat", "name": "Tide Bucket Hat", "slot": "head", "price": 110, "scrap": 0, "prerequisite": null, "requiredFish": null, "collection": "Fisherman", "description": "A blue canvas brim for long afternoons at the pond.", "rarity": "uncommon" },
+    { "id": "coral-beanie", "name": "Coral Beanie", "slot": "head", "price": 80, "scrap": 0, "prerequisite": null, "requiredFish": null, "collection": "Casual", "description": "A rolled coral knit with a cream pom-pom.", "rarity": "common" },
+    { "id": "buaya-cap", "name": "Buaya Cap", "slot": "head", "price": 225, "scrap": 0, "prerequisite": null, "requiredFish": null, "collection": "Buaya Hunter", "description": "A sage cap with two little eyes on the crown.", "rarity": "rare", "requiresBuayaTrophy": true },
+    { "id": "brown-horse", "name": "Brown Horse", "slot": "transport", "price": 3000, "scrap": 0, "prerequisite": null, "requiredFish": null, "rarity": "common", "description": "A chestnut trail horse.", "transport": { "model": "horse", "speed": 1.5, "acceleration": 5, "braking": 8, "steering": 2.7, "clearance": 1.1, "seatHeight": 1.55, "colors": ["#a27355", "#ba8763", "#89604b"] } },
+    { "id": "white-horse", "name": "White Horse", "slot": "transport", "price": 5000, "scrap": 0, "prerequisite": null, "requiredFish": null, "rarity": "uncommon", "description": "A pale horse with a silver mane.", "transport": { "model": "horse", "speed": 1.5, "acceleration": 5, "braking": 8, "steering": 2.7, "clearance": 1.1, "seatHeight": 1.55, "colors": ["#e8dfd0", "#e6e8e5", "#cbc4d0"] } },
+    { "id": "classic-scooter", "name": "Classic Scooter", "slot": "transport", "price": 4000, "scrap": 0, "prerequisite": null, "requiredFish": null, "rarity": "common", "description": "A rounded step-through scooter.", "transport": { "model": "scooter", "speed": 1.7, "acceleration": 4.5, "braking": 9, "steering": 2.5, "clearance": 1.1, "seatHeight": 0.93, "colors": ["#79aaa3", "#e3a99e", "#b8a7c6"] } },
+    { "id": "kapchai", "name": "Kapchai Motorcycle", "slot": "transport", "price": 6000, "scrap": 0, "prerequisite": null, "requiredFish": null, "rarity": "rare", "description": "A light underbone motorcycle.", "transport": { "model": "kapchai", "speed": 2, "acceleration": 5, "braking": 9, "steering": 2.45, "clearance": 1.1, "seatHeight": 1.02, "colors": ["#7198ad", "#bb7972", "#bdb17f"] } },
+    { "id": "classic-scrambler", "name": "Classic Scrambler", "slot": "transport", "price": 9000, "scrap": 0, "prerequisite": null, "requiredFish": null, "rarity": "epic", "description": "An upright motorcycle with chunky tyres.", "transport": { "model": "scrambler", "speed": 2, "acceleration": 5.5, "braking": 9, "steering": 2.3, "clearance": 1.2, "seatHeight": 1.1, "colors": ["#849c73", "#ce986d", "#8f9aad"] } },
+    { "id": "royal-black-horse", "name": "Royal Black Horse", "slot": "transport", "price": 12000, "scrap": 0, "prerequisite": null, "requiredFish": null, "rarity": "legendary", "description": "A dark horse with a gold saddle trim.", "transport": { "model": "horse", "speed": 1.5, "acceleration": 5, "braking": 8, "steering": 2.7, "clearance": 1.1, "seatHeight": 1.55, "colors": ["#44424c", "#514b57", "#4f4441"] } }
+  ]
+}

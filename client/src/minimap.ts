@@ -1,6 +1,7 @@
 import { FISH_CONFIG } from '../../shared/fishConfig';
 import { WORLD_CONFIG } from '../../shared/worldConfig';
 import { THEATER_SEATS } from '../../shared/theaterSeats';
+import { VISUAL_THEME } from '../../shared/visualTheme';
 
 export interface MapPlayer {
   x: number;
@@ -13,6 +14,7 @@ export interface MapPlayer {
 }
 
 export class Minimap {
+  private shop: { x: number; z: number } | null = null;
   private zoom = 46;
   private lastRenderAt = 0;
   private readonly canvases: HTMLCanvasElement[];
@@ -31,6 +33,11 @@ export class Minimap {
 
   setZoom(zoom: number): void {
     this.zoom = Math.max(10, Math.min(48, zoom));
+    this.lastRenderAt = 0;
+  }
+
+  setShopPosition(x: number, z: number): void {
+    this.shop = { x, z };
     this.lastRenderAt = 0;
   }
 
@@ -60,14 +67,14 @@ export class Minimap {
     context.beginPath();
     context.arc(cx, cy, edge, 0, Math.PI * 2);
     context.clip();
-    context.fillStyle = '#c6e5e8';
+    context.fillStyle = VISUAL_THEME.sky;
     context.fillRect(0, 0, width, height);
 
     const island = point(0, 0);
     const islandRadius = WORLD_CONFIG.grassRadius * scale;
     context.beginPath();
     context.arc(island.x, island.y, islandRadius, 0, Math.PI * 2);
-    context.fillStyle = '#b8d99d';
+    context.fillStyle = VISUAL_THEME.grass;
     context.fill();
     context.lineWidth = Math.max(2, scale * 1.8);
     context.strokeStyle = '#e5d8a9';
@@ -80,7 +87,7 @@ export class Minimap {
     context.fill();
     context.beginPath();
     context.arc(island.x, island.y, pondRadius, 0, Math.PI * 2);
-    context.fillStyle = '#61b8c4';
+    context.fillStyle = VISUAL_THEME.water;
     context.fill();
     context.lineWidth = Math.max(1, scale * 0.12);
     context.strokeStyle = 'rgba(255,255,255,.55)';
@@ -115,6 +122,13 @@ export class Minimap {
     context.beginPath(); context.moveTo(seesaw.x - 4, seesaw.y); context.lineTo(seesaw.x + 4, seesaw.y); context.stroke();
 
     const theater = point(WORLD_CONFIG.theater.x, WORLD_CONFIG.theater.z);
+    if (this.shop) {
+      const stall = point(this.shop.x, this.shop.z);
+      context.fillStyle = '#fff2d4';
+      context.fillRect(stall.x - 4, stall.y - 2, 8, 6);
+      context.fillStyle = '#35756f';
+      context.fillRect(stall.x - 5, stall.y - 4, 10, 3);
+    }
     context.fillStyle = '#284c40'; context.fillRect(theater.x - 5, theater.y - 3.5, 10, 7);
     context.strokeStyle = '#f5eedc'; context.lineWidth = 1.5; context.strokeRect(theater.x - 5, theater.y - 3.5, 10, 7);
     context.fillStyle = '#83d3a9'; context.fillRect(theater.x - 2.5, theater.y - 2, 5, 4);

@@ -29,6 +29,7 @@ interface ArenaProjectile extends ArenaProjectileSnapshot {
 
 export interface ArenaInstance {
   id: string;
+  encounterId: string;
   startedAt: number;
   isSolo: boolean;
   players: ArenaParticipant[];
@@ -53,6 +54,7 @@ export type ArenaEvent =
 export function createCrocodileArena(player: Player, now: number): ArenaInstance {
   return {
     id: randomUUID(),
+    encounterId: randomUUID(),
     startedAt: now,
     isSolo: true,
     players: [createParticipant(player, 0, now)],
@@ -107,6 +109,7 @@ export function removeArenaPlayer(arena: ArenaInstance, playerId: string): void 
 }
 
 export function restartCrocodileArena(arena: ArenaInstance, now: number): void {
+  arena.encounterId = randomUUID();
   arena.startedAt = now;
   arena.monster.x = 7;
   arena.monster.z = 0;
