@@ -4,6 +4,10 @@ import { GameScene } from './scene';
 import { FishArt } from './fishModels';
 import { FishViewer } from './fishViewer';
 import type { SavedPainting } from '../../shared/painting';
+import { protectedCatchIds, type SaleQuote, type ShopConfig, type ShopItem, type ShopPlayerData } from '../../shared/shop';
+import { clearPendingThumbnails, shopThumbnail } from './shopThumbnails';
+import { createFishModel } from './fishModels';
+import { clearShopPreview, productCard, shopButton, shopIcon, shopPrice, shopSelect, showShopPreview } from './shopUi';
 import { Minimap } from './minimap';
 import { ArenaView } from './arenaView';
 import { HouseView } from './houseView';
@@ -12,7 +16,7 @@ import { BowlingMode } from './bowlingMode';
 import { Photobooth, PHOTOBOOTH_CONFIG } from './photobooth';
 import { FISH_CONFIG, reelParametersForDifficulty, type FishSpeciesId, type ReelParameters } from '../../shared/fishConfig';
 import { ReelGame } from './reelGame';
-import { MOVEMENT_RULES, stepMovement } from '../../shared/movement';
+import { MOVEMENT_RULES, shortestAngleDelta, stepMovement } from '../../shared/movement';
 import { ARENA_CONFIG, type ArenaSnapshot } from '../../shared/arenaConfig';
 import { getHouseDoorWorldPosition, HOUSE_CONFIG, type HouseSnapshot } from '../../shared/houseConfig';
 import { WORLD_CONFIG } from '../../shared/worldConfig';
@@ -113,6 +117,18 @@ const weatherName = document.querySelector<HTMLElement>('#weather-name')!;
 const weatherHint = document.querySelector<HTMLElement>('#weather-hint')!;
 const fishPrompt = document.querySelector<HTMLElement>('#fish-prompt')!;
 const jukeboxPrompt = document.querySelector<HTMLElement>('#jukebox-prompt')!;
+const shopPrompt = document.querySelector<HTMLElement>('#shop-prompt')!;
+const transportPrompt = document.querySelector<HTMLButtonElement>('#transport-prompt')!;
+const transportPromptLabel = transportPrompt.querySelector('span')!;
+const shopModal = document.querySelector<HTMLElement>('#shop-modal')!;
+const shopClose = document.querySelector<HTMLButtonElement>('#shop-close')!;
+const shopContent = document.querySelector<HTMLElement>('#shop-content')!;
+const shopCoinCount = document.querySelector<HTMLElement>('#shop-coin-count')!;
+const shopScrapCount = document.querySelector<HTMLElement>('#shop-scrap-count')!;
+const shopSaleFooter = document.querySelector<HTMLElement>('#shop-sale-footer')!;
+const coinCount = document.querySelector<HTMLElement>('#coin-count')!;
+const scrapCount = document.querySelector<HTMLElement>('#scrap-count')!;
+const pinnedGoal = document.querySelector<HTMLElement>('#pinned-goal')!;
 const chatUi = document.querySelector<HTMLElement>('#chat-ui')!;
 const chatToggle = document.querySelector<HTMLButtonElement>('#chat-toggle')!;
 const chatPanel = document.querySelector<HTMLElement>('#chat-panel')!;
@@ -179,6 +195,7 @@ const reelHelper = document.querySelector<HTMLElement>('#reel-helper')!;
 const reelResult = document.querySelector<HTMLElement>('#reel-result')!;
 const netDebug = document.querySelector<HTMLElement>('#net-debug')!;
 const voiceToggle = document.querySelector<HTMLButtonElement>('#voice-toggle')!;
+const voiceToggleLabel = document.querySelector<HTMLElement>('#voice-toggle-label')!;
 const voiceSettingsToggle = document.querySelector<HTMLButtonElement>('#voice-settings-toggle')!;
 const voicePanel = document.querySelector<HTMLElement>('#voice-panel')!;
 const voiceSettingsClose = document.querySelector<HTMLButtonElement>('#voice-settings-close')!;
@@ -189,9 +206,6 @@ const voicePtt = document.querySelector<HTMLInputElement>('#voice-ptt')!;
 const voiceVolume = document.querySelector<HTMLInputElement>('#voice-volume')!;
 const voiceVolumeValue = document.querySelector<HTMLElement>('#voice-volume-value')!;
 const voicePlayers = document.querySelector<HTMLElement>('#voice-players')!;
-const musicControl = document.querySelector<HTMLElement>('#music-control')!;
-const musicToggle = document.querySelector<HTMLButtonElement>('#music-toggle')!;
-const musicPanel = document.querySelector<HTMLElement>('#music-panel')!;
 const musicVolume = document.querySelector<HTMLInputElement>('#music-volume')!;
 const musicVolumeValue = document.querySelector<HTMLElement>('#music-volume-value')!;
 const musicMute = document.querySelector<HTMLButtonElement>('#music-mute')!;
@@ -224,6 +238,11 @@ let touchDeviceLayout = false;
 const touchControls = new TouchControls(appRoot, input, {
   onPress: (action) => handleTouchActionPress(action),
   onRelease: (action) => handleTouchActionRelease(action),
+  onOrbit: (direction) => {
+    if (!canOrbitCamera()) return;
+    if (direction === 0) scene.avatarCamera.reset();
+    else scene.avatarCamera.step(direction);
+  },
 });
 let network: Network;
 const theater = new Theater(appRoot, {
@@ -335,6 +354,9 @@ let currentLeaderboard: CatchEntry[] = [];
 let currentCrocodileScores: CrocodileScore[] = [];
 let inventoryItems: InventoryItem[] = [];
 let savedPaintings: SavedPainting[] = [];
+let shopData: ShopPlayerData | null = null;
+let shopConfig: ShopConfig | null = null;
+let currentSaveKey: string | null = null;
 let totalCaught = 0;
 let personalBestFish: InventoryItem | null = null;
 let collectionBests = new Map<FishSpeciesId, InventoryItem>();
@@ -463,6 +485,7 @@ function isNearJukebox(): boolean {
 }
 
 function openJukebox(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || !isNearJukebox()) return;
   jukebox.open();
 }
@@ -884,6 +907,7 @@ function closeArenaParty(partyId: string, reason: string): void {
 }
 
 function requestPortalEntry(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || arenaMode) return;
   portalPromptDismissedUntilExit = true;
   portalPrompt.classList.add('hidden');
@@ -906,6 +930,7 @@ function updatePortalPrompt(): void {
 function hasForwardInput(): boolean { return input.hasForwardInput; }
 
 function togglePaintingMode(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || arenaMode || houseMode || bowlingMode.isActive || reelGame || scene.fishingState() !== 'idle'
     || isPhotoboothMode || jukebox.isOpen || theater.isFocused || theater.isMenuOpen
     || scene.seatedSeatId || scene.isFerrisRiding) {
@@ -926,10 +951,10 @@ function togglePaintingMode(): void {
 }
 
 /**
- * Contextual "primary" action, shared by the touch button and mirroring the
- * keyboard E shortcut: stones, seats, Ferris wheel, theater and arena portal.
+ * The primary touch button combines the ride shortcut with contextual interactions.
  */
 function performPrimaryAction(): void {
+  if (transportContextAction()) return;
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (paintingController.isActive()) return;
   if (reelGame) { reelGame.setHeld(true); return; }
@@ -966,6 +991,7 @@ function performPrimaryAction(): void {
   if (isNearFerris() && scene.ferrisBoardingReady) { network.boardFerrisWheel(); return; }
   if (isNearJukebox()) { openJukebox(); return; }
   if (isNearHouseDoor()) { network.enterHouse(); return; }
+  if (isNearShop()) { openShop(); return; }
   if (isNearPhotobooth()) { enterPhotobooth(); return; }
   if (theater.isNearby) { theater.openMenu(); return; }
   if (!portalPrompt.classList.contains('hidden')) requestPortalEntry();
@@ -974,6 +1000,7 @@ function performPrimaryAction(): void {
 
 /** Secondary action: fishing cast/reel or the reel mini-game hold. */
 function performSecondaryAction(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (reelGame) { reelGame.setHeld(true); return; }
   if (arenaMode || houseMode || bowlingMode.isActive) return;
@@ -1040,6 +1067,8 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
     return { primary, secondary: '' };
   }
   if (reelGame) return { primary: 'Reel', secondary: 'Lift' };
+  if (roomPlayers.get(selfId)?.transport?.mounted) return { primary: 'Dismount', secondary: 'Boost' };
+  if (nearOwnTransport()) return { primary: 'Mount', secondary: 'Cast' };
   const fishing = scene.fishingState();
   const secondary = fishing === 'bite' ? 'Reel' : fishing === 'casting' || fishing === 'waiting' ? 'Stop' : 'Cast';
   let primary = 'Easel';
@@ -1051,6 +1080,7 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
     else if (isNearFerris() && scene.ferrisBoardingReady) primary = 'Board';
     else if (isNearJukebox()) primary = 'Jukebox';
     else if (isNearHouseDoor()) primary = 'Enter';
+    else if (isNearShop()) primary = 'Shop';
     else if (isNearPhotobooth()) primary = 'Photo';
     else if (theater.isNearby) primary = 'Theater';
   }
@@ -1093,6 +1123,7 @@ function syncTouchUi(): void {
     appRoot.classList.toggle('touch-device', supported);
   }
   const blocked = paintingController.isActive() || isPhotoboothMode || jukebox.isOpen || theater.isFocused || theater.isMenuOpen
+    || !shopModal.classList.contains('hidden')
     || !joinScreen.classList.contains('hidden')
     || !fishViewerRoot.classList.contains('hidden')
     || !expandedMap.classList.contains('hidden')
@@ -1120,19 +1151,24 @@ function syncTouchUi(): void {
   const now = performance.now();
   if (now - lastTouchLabelSync < 120) return;
   lastTouchLabelSync = now;
+  touchControls.setOrbitVisible(canOrbitCamera());
   touchControls.setMode(mode === 'house' ? 'arena' : mode);
   const labels = touchControlLabels(mode);
   touchControls.setLabels(labels.primary, labels.secondary);
 }
 
 function applyQualityPreference(): void {
-  if (qualityPreference === 'auto') scene.setQuality(coarsePointer ? 'medium' : 'high');
-  else scene.setQuality(qualityPreference);
+  const level = qualityPreference === 'auto' ? (coarsePointer ? 'medium' : 'high') : qualityPreference;
+  scene.setQuality(level);
+  arenaView.setQuality(level);
+  bowlingMode.setQuality(level);
 }
 
 const performanceGovernor = new PerformanceGovernor(() => {
   if (qualityPreference !== 'auto' || scene.quality === 'low') return;
   scene.setQuality('low');
+  arenaView.setQuality('low');
+  bowlingMode.setQuality('low');
   showToast('Graphics lowered to keep the game smooth.');
 });
 
@@ -1189,6 +1225,15 @@ qualitySelect.addEventListener('change', () => {
   applyQualityPreference();
   saveMobileSettings(mobileSettings);
 });
+document.querySelector<HTMLButtonElement>('#copy-save-key')!.addEventListener('click', async () => {
+  if (!currentSaveKey) { showToast('Join a room to copy its save key.'); return; }
+  try {
+    await navigator.clipboard.writeText(currentSaveKey);
+    showToast('Save key copied. Keep it private.');
+  } catch {
+    showToast('Could not copy the save key. Open Mengai over HTTPS to try again.');
+  }
+});
 if (!fullscreenSupported()) {
   fullscreenToggle.classList.add('hidden');
 } else {
@@ -1204,6 +1249,7 @@ if (!fullscreenSupported()) {
 
 function sendLocalMovement(force = false): void {
   if (!joined || typeof network === 'undefined') return;
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   const position = scene.getPosition();
   const rotY = scene.localFacing();
   const moving = !isPhotoboothMode && !jukebox.isOpen && !reelGame && scene.fishingState() === 'idle' && hasForwardInput();
@@ -1273,6 +1319,7 @@ function isNearPhotobooth(): boolean {
 }
 
 function enterPhotobooth(): void {
+  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || isPhotoboothMode || !isNearPhotobooth() || reelGame || scene.fishingState() !== 'idle') return;
   isPhotoboothMode = true;
   previousPhotoboothFacing = scene.localFacing();
@@ -1373,8 +1420,7 @@ function updateVoiceButton(): void {
   voiceToggle.setAttribute('aria-pressed', String(transmitting));
   voiceToggle.classList.toggle('active', transmitting || (active && voice.isPushToTalk));
   voiceToggle.classList.toggle('voice-muted', active && !transmitting && !voice.isPushToTalk);
-  const tooltip = voiceToggle.querySelector<HTMLElement>('.dock-tooltip');
-  if (tooltip) tooltip.textContent = voice.isPushToTalk ? (transmitting ? 'Talking · V' : 'Hold to talk · V') : (transmitting ? 'Mic on' : active ? 'Mic off' : 'Enable voice');
+  voiceToggleLabel.textContent = label;
 }
 
 function renderVoicePlayers(): void {
@@ -1409,12 +1455,6 @@ function setVoicePanel(open: boolean): void {
   voiceSettingsToggle.classList.toggle('active', open);
   voiceSettingsToggle.setAttribute('aria-expanded', String(open));
   if (open) renderVoicePlayers();
-}
-
-function setMusicPanel(open: boolean): void {
-  musicPanel.classList.toggle('hidden', !open);
-  musicToggle.classList.toggle('active', open);
-  musicToggle.setAttribute('aria-expanded', String(open));
 }
 
 function updateMusicControls(): void {
@@ -1665,12 +1705,14 @@ function renderSavedPaintings(): void {
 }
 
 function renderBackpack(): void {
-  const totalItems = inventoryItems.length + savedPaintings.length;
+  const trophyCount = shopData?.trophies.filter((trophy) => trophy.soldAt === null).length ?? 0;
+  const totalItems = inventoryItems.length + savedPaintings.length + trophyCount;
   backpackCount.textContent = totalItems > 99 ? '99+' : String(totalItems);
   backpackPaintingCount.textContent = String(savedPaintings.length);
   const fishCount = inventoryItems.filter((item) => item.kind !== 'junk').length;
   const junkCount = inventoryItems.length - fishCount;
   backpackSummary.textContent = `Backpack · ${fishCount} fish${junkCount ? ` · ${junkCount} junk` : ''} · ${savedPaintings.length} paintings`;
+  if (trophyCount) backpackSummary.textContent += ` · ${trophyCount} Buaya ${trophyCount === 1 ? 'Trophy' : 'Trophies'}`;
   backpackFishTab.classList.toggle('active', backpackCategory === 'fish');
   backpackFishTab.setAttribute('aria-pressed', String(backpackCategory === 'fish'));
   backpackPaintingsTab.classList.toggle('active', backpackCategory === 'paintings');
@@ -1712,6 +1754,12 @@ function renderBackpack(): void {
   sortItems(junkItems);
 
   backpackList.replaceChildren();
+  if (trophyCount && selectedSpecies === 'all') {
+    const trophy = document.createElement('p');
+    trophy.className = 'backpack-empty';
+    trophy.textContent = `Buaya Trophy × ${trophyCount} · Sell at Pondside Shop`;
+    backpackList.append(trophy);
+  }
   if (inventoryItems.length === 0) {
     const empty = document.createElement('p'); empty.className = 'backpack-empty'; empty.textContent = 'No fish yet. Go cast a line!';
     backpackList.append(empty); return;
@@ -1733,9 +1781,12 @@ function renderBackpack(): void {
     const title = document.createElement('strong'); title.textContent = species.name;
     const meta = document.createElement('span'); meta.className = 'backpack-row-meta'; meta.textContent = `${item.weightKg.toFixed(2)} kg · ${timeAgo(item.caughtAt)}`;
     const rarity = document.createElement('span'); rarity.className = 'backpack-rarity'; rarity.textContent = item.rarity;
+    const favourite = shopData?.favouriteCatchIds.includes(item.catchId) ?? false;
+    if (shopConfig) meta.textContent += ` · ${shopFishPrice(item)} coins at full rate`;
     details.append(title, meta, rarity);
     const actions = document.createElement('div'); actions.className = 'backpack-row-actions';
     const cook = document.createElement('button'); cook.type = 'button'; cook.dataset.action = 'cook'; cook.textContent = 'Cook';
+    cook.disabled = favourite;
     cook.addEventListener('click', () => network.cookFish(item.catchId));
     const hold = document.createElement('button'); hold.type = 'button'; hold.dataset.action = 'hold';
     hold.textContent = myHeldFish?.catchId === item.catchId ? 'Put away' : 'Hold';
@@ -1744,6 +1795,7 @@ function renderBackpack(): void {
       else holdFish(item.catchId);
     });
     const release = document.createElement('button'); release.type = 'button'; release.dataset.action = 'release';
+    release.disabled = favourite;
     release.className = 'release-button';
     if (pendingReleaseId === item.catchId) {
       release.textContent = 'Sure?';
@@ -1756,6 +1808,12 @@ function renderBackpack(): void {
       release.addEventListener('click', () => { pendingReleaseId = item.catchId; renderBackpack(); });
       actions.append(cook, hold, release);
     }
+    const lock = document.createElement('button');
+    lock.type = 'button';
+    lock.textContent = favourite ? 'Unlock' : 'Favourite';
+    lock.setAttribute('aria-pressed', String(favourite));
+    lock.addEventListener('click', () => network.setFavourite(item.catchId, !favourite));
+    actions.append(lock);
     row.addEventListener('click', (event) => {
       if ((event.target as HTMLElement).closest('button')) return;
       openFishViewer(itemCatchEntry(item));
@@ -1862,6 +1920,825 @@ function addInventoryItem(item: InventoryItem): void {
   inventoryItems.sort((a, b) => b.caughtAt - a.caughtAt);
   renderBackpack();
 }
+
+type ShopTab = 'sell' | 'shop' | 'transport' | 'wardrobe' | 'history' | 'garage';
+let shopTab: ShopTab = 'sell';
+let buyCategory = 'all';
+let buySearch = '';
+let buyOwnership = 'all';
+let buySort = 'catalog';
+let selectedProduct = '';
+let mobileProductOpen = false;
+let rideFilter = 'all';
+let historyFilter = 'all';
+let historyLimit = 25;
+let shopRequest: 'quote' | 'sale' | 'purchase' | 'equip' | 'favourite' | 'trophy' | null = null;
+let selectedTransportId: string | null = null;
+let lastTransportInputAt = 0;
+const garageToggle = document.querySelector<HTMLButtonElement>('#garage-toggle')!;
+const shopTitle = document.querySelector<HTMLElement>('#shop-title')!;
+const shopStatus = document.querySelector<HTMLElement>('#shop-status')!;
+const shopTabs = document.querySelector<HTMLElement>('.shop-tabs')!;
+const wardrobeButton = document.querySelector<HTMLButtonElement>('#backpack-wardrobe')!;
+const shopTabsButtons = shopTabs.querySelectorAll<HTMLButtonElement>('button');
+let shopFromBackpack = false;
+let wardrobeSelection: string | null = null;
+const selectedForSale = new Set<string>();
+let pendingSaleQuote: SaleQuote | null = null;
+let requestedSaleIds: string[] = [];
+
+function isNearShop(): boolean {
+  const stall = shopConfig?.stall ?? { x: -7.5, z: -10.5, interactionRadius: 3.2 };
+  const position = scene.getPosition();
+  return Math.hypot(position.x - stall.x, position.z - stall.z) <= stall.interactionRadius;
+}
+
+function openShop(): void {
+  if (!joined || !isNearShop()) return;
+  shopFromBackpack = false;
+  shopTitle.textContent = 'Pondside Shop';
+  shopTabs.classList.remove('hidden');
+  setShopTab('sell');
+  if (!shopRequest) setShopStatus();
+  keys.clear();
+  shopModal.classList.remove('hidden');
+  touchControls.releaseMovement();
+  shopClose.focus();
+  renderShop();
+  network.openShop();
+}
+
+function closeShop(): void {
+  shopModal.classList.add('hidden');
+  clearPendingThumbnails();
+  clearShopPreview();
+  mobileProductOpen = false;
+  if (shopRequest === 'quote') {
+    shopRequest = null;
+    setShopStatus();
+  }
+  selectedForSale.clear();
+  pendingSaleQuote = null;
+  requestedSaleIds = [];
+  if (shopTab === 'garage') {
+    garageToggle.focus();
+    return;
+  }
+  if (shopFromBackpack) {
+    wardrobeButton.focus();
+    return;
+  }
+  shopPrompt.classList.toggle('hidden', !isNearShop());
+  if (!shopPrompt.classList.contains('hidden')) shopPrompt.focus();
+}
+
+function nearOwnTransport(): boolean {
+  const ride = roomPlayers.get(selfId)?.transport;
+  if (!ride || ride.mounted) return false;
+  const position = scene.getPosition();
+  return Math.hypot(position.x - ride.x, position.z - ride.z) <= 2.6;
+}
+
+function transportContextAction(): boolean {
+  if (!joined || !shopModal.classList.contains('hidden')) return false;
+  if (roomPlayers.get(selfId)?.transport?.mounted) network.transport('dismount');
+  else if (nearOwnTransport() && !reelGame && !arenaMode && !bowlingMode.isActive && !paintingController.isActive()) network.transport('mount');
+  else return false;
+  scene.unlockTransportAudio();
+  return true;
+}
+
+function summonTransportShortcut(): boolean {
+  const wallet = shopData;
+  if (!joined || !wallet || !shopConfig || !shopModal.classList.contains('hidden')
+    || arenaMode || bowlingMode.isActive || paintingController.isActive() || scene.fishingState() !== 'idle'
+    || scene.seatedSeatId || scene.isFerrisRiding || theater.isFocused || theater.isMenuOpen) return false;
+
+  const ownedRides = shopConfig.items.filter((item) => item.transport && wallet.ownedItems.includes(item.id));
+  const activeRideId = roomPlayers.get(selfId)?.transport?.itemId;
+  const ride = ownedRides.find((item) => item.id === activeRideId)
+    ?? ownedRides.find((item) => item.id === wallet.favouriteTransport)
+    ?? ownedRides[0];
+  if (!ride) return false;
+
+  network.transport('summon', ride.id);
+  scene.unlockTransportAudio();
+  return true;
+}
+
+transportPrompt.addEventListener('click', transportContextAction);
+
+function openGarage(): void {
+  if (!joined || arenaMode || bowlingMode.isActive || paintingController.isActive() || reelGame || !shopModal.classList.contains('hidden')) return;
+  shopFromBackpack = false;
+  scene.unlockTransportAudio();
+  shopTitle.textContent = 'Garage';
+  shopTabs.classList.add('hidden');
+  setShopStatus();
+  setShopTab('garage');
+  keys.clear();
+  touchControls.releaseMovement();
+  shopModal.classList.remove('hidden');
+  renderShop();
+  shopClose.focus();
+}
+garageToggle.addEventListener('click', openGarage);
+window.addEventListener('pointerdown', () => scene.unlockTransportAudio(), { once: true });
+window.addEventListener('keydown', () => scene.unlockTransportAudio(), { once: true });
+
+shopPrompt.addEventListener('click', openShop);
+shopClose.addEventListener('click', closeShop);
+document.querySelector('.shop-backdrop')?.addEventListener('click', closeShop);
+function setShopTab(tab: ShopTab): void {
+  if (shopTab !== tab) { clearShopPreview(); mobileProductOpen = false; }
+  shopTab = tab;
+  const inTab = !shopTabs.classList.contains('hidden');
+  shopContent.setAttribute('role', inTab ? 'tabpanel' : 'region');
+  shopContent.setAttribute('aria-labelledby', inTab ? 'shop-tab-' + tab : 'shop-title');
+  for (const button of shopTabsButtons) {
+    const selected = button.dataset.tab === tab;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
+}
+function setShopStatus(message = ''): void {
+  shopStatus.textContent = message;
+  shopStatus.classList.toggle('hidden', !message);
+}
+document.querySelector('.shop-brand-icon')?.append(shopIcon('store'));
+document.querySelector('.shop-wallet-coins')?.prepend(shopIcon('coin'));
+document.querySelector('.shop-wallet-scrap')?.prepend(shopIcon('scrap'));
+shopClose.replaceChildren(shopIcon('close'));
+const tabScroll = new Map<ShopTab, number>();
+shopTabsButtons.forEach((button) => {
+  button.prepend(shopIcon(button.dataset.tab ?? 'store'));
+  button.addEventListener('click', () => {
+    tabScroll.set(shopTab, shopContent.scrollTop);
+    setShopTab(button.dataset.tab as ShopTab);
+    if (!shopRequest) setShopStatus();
+    renderShop();
+    shopContent.scrollTop = tabScroll.get(shopTab) ?? 0;
+  });
+});
+shopTabs.addEventListener('keydown', (event) => {
+  const tabs = [...shopTabsButtons];
+  const current = tabs.indexOf(document.activeElement as HTMLButtonElement);
+  if (current < 0) return;
+  const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+    : event.key === 'ArrowRight' ? (current + 1) % tabs.length
+    : event.key === 'ArrowLeft' ? (current + tabs.length - 1) % tabs.length : -1;
+  if (next < 0) return;
+  event.preventDefault();
+  tabs[next].focus();
+  tabs[next].click();
+});
+function startShopRequest(kind: NonNullable<typeof shopRequest>, send: () => void): void {
+  if (shopRequest) return;
+  shopRequest = kind;
+  setShopStatus(kind === 'quote' ? 'Fetching sale quote…' : 'Waiting for confirmation…');
+  send();
+  renderShop();
+}
+
+function selectShopProduct(id: string): void {
+  renderShop();
+  const selector = mobileProductOpen && matchMedia('(max-width: 640px)').matches && shopTab === 'shop'
+    ? '.shop-detail-back' : '[data-product="' + CSS.escape(id) + '"]';
+  shopContent.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
+}
+
+
+wardrobeButton.addEventListener('click', () => {
+  if (!joined || !shopData) return;
+  shopFromBackpack = true;
+  setShopStatus();
+  shopTitle.textContent = 'Avatar Wardrobe';
+  shopTabs.classList.add('hidden');
+  keys.clear();
+  touchControls.releaseMovement();
+  shopModal.classList.remove('hidden');
+  setShopTab('wardrobe');
+  renderShop();
+  shopClose.focus();
+});
+
+function updateEconomyHud(): void {
+  const coins = shopData?.coins ?? 0;
+  const scrap = shopData?.scrap ?? 0;
+  coinCount.textContent = coins.toLocaleString();
+  scrapCount.textContent = scrap.toLocaleString();
+  for (const [badge, balance] of [[shopCoinCount, coins], [shopScrapCount, scrap]] as const) {
+    const formatted = balance.toLocaleString();
+    if (badge.textContent === formatted) continue;
+    badge.textContent = formatted;
+    if (!shopModal.classList.contains('hidden') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      badge.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 180 });
+    }
+  }
+  const pinnedItem = shopData?.pinnedItem;
+  const goal = shopConfig?.items.find((item) => item.id === pinnedItem);
+  pinnedGoal.classList.toggle('hidden', !goal);
+  if (goal) pinnedGoal.textContent = `${goal.name} · ${coins.toLocaleString()}/${goal.price.toLocaleString()} coins${goal.scrap ? ` · ${scrap}/${goal.scrap} scrap` : ''}`;
+}
+
+function showCoinFloat(amount: number): void {
+  if (!amount) return;
+  const bubble = document.createElement('div');
+  bubble.className = 'coin-float';
+  bubble.textContent = `${amount > 0 ? '+' : '−'}${Math.abs(amount).toLocaleString()} coins`;
+  document.body.append(bubble);
+  window.setTimeout(() => bubble.remove(), 1200);
+}
+
+function shopFishPrice(item: InventoryItem): number {
+  if (item.kind === 'junk') return 0;
+  const species = FISH_CONFIG.species.find((entry) => entry.id === item.species);
+  if (!species) return 0;
+  const base = shopConfig?.baseValues?.[species.id] ?? 0;
+  const position = (item.weightKg - species.minKg) / Math.max(0.0001, species.maxKg - species.minKg);
+  const factor = (shopConfig?.weightFactor?.baseline ?? 0.7) + (shopConfig?.weightFactor?.weightRange ?? 0.6) * Math.max(0, Math.min(1, position));
+  return Math.max(1, Math.round(base * factor));
+}
+
+function renderCatchSale(wallet: ShopPlayerData, config: ShopConfig): void {
+  const protectedIds = new Set(wallet.favouriteCatchIds);
+  const available = inventoryItems.filter((item) => !protectedIds.has(item.catchId));
+  const availableIds = new Set(available.map((item) => item.catchId));
+  const sellableFish = available.filter((item) => speciesConfig(item.species).kind !== 'junk');
+  for (const id of selectedForSale) if (!availableIds.has(id)) selectedForSale.delete(id);
+  const toolbar = document.createElement('div');
+  toolbar.className = 'shop-filters';
+  const selectAll = shopButton(sellableFish.length > 500 ? 'Select first 500 fish' : 'Select all fish', () => {
+    selectedForSale.clear();
+    for (const item of sellableFish.slice(0, 500)) selectedForSale.add(item.catchId);
+    pendingSaleQuote = null;
+    requestedSaleIds = [];
+    renderShop();
+  });
+  selectAll.disabled = !sellableFish.length || Boolean(shopRequest);
+  toolbar.append(selectAll);
+  shopContent.append(toolbar);
+
+  const payout = document.createElement('span');
+  payout.className = 'shop-sale-review';
+  const saleAction = shopButton('', () => {
+    if (pendingSaleQuote) {
+      const quote = pendingSaleQuote;
+      startShopRequest('sale', () => network.sellSelected(quote));
+    } else {
+      requestedSaleIds = [...selectedForSale];
+      startShopRequest('quote', () => network.quoteSale(requestedSaleIds));
+    }
+  });
+  saleAction.className = 'shop-sale-action';
+  function updateSummary(): void {
+    let sold = wallet.dailySold.count;
+    let coins = 0;
+    let scrap = 0;
+    for (const item of available) {
+      if (!selectedForSale.has(item.catchId)) continue;
+      if (speciesConfig(item.species).kind === 'junk') scrap++;
+      else {
+        const tiers = config.dailySell.tiers;
+        const tier = tiers.find((entry) => sold < entry.through) ?? tiers.at(-1);
+        sold++;
+        coins += Math.max(1, Math.round(shopFishPrice(item) * (tier?.payFactor ?? 1)));
+      }
+    }
+    const quote = pendingSaleQuote;
+    payout.textContent = selectedForSale.size + ' selected · ' + (quote ? 'Quoted ' : 'Estimated ')
+      + (quote?.coins ?? coins).toLocaleString() + ' coins · ' + (quote?.scrap ?? scrap).toLocaleString() + ' scrap';
+    if (quote) payout.textContent += ' · Wallet after sale: ' + quote.balance.coins.toLocaleString() + ' coins, ' + quote.balance.scrap.toLocaleString() + ' scrap';
+    saleAction.textContent = quote ? 'Confirm sale' : 'Review sale';
+    saleAction.disabled = selectedForSale.size === 0 || Boolean(shopRequest);
+  }
+  updateSummary();
+  shopSaleFooter.append(payout, saleAction);
+  shopSaleFooter.classList.remove('hidden');
+  if (!inventoryItems.length) {
+    shopContent.append('Catches in your Backpack will appear here.');
+    return;
+  }
+  for (const [kind, title] of [['fish', 'Fish'], ['junk', 'Junk']] as const) {
+    const catches = inventoryItems.filter((item) => speciesConfig(item.species).kind === kind);
+    if (!catches.length) continue;
+    const heading = document.createElement('h3');
+    heading.textContent = title;
+    shopContent.append(heading);
+    for (const item of catches) {
+      const species = speciesConfig(item.species);
+      const favourite = protectedIds.has(item.catchId);
+      const row = document.createElement('div');
+      row.className = 'shop-row shop-inventory-row';
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.checked = selectedForSale.has(item.catchId);
+      checkbox.disabled = favourite || Boolean(shopRequest);
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked && selectedForSale.size >= 500) {
+          checkbox.checked = false;
+          return;
+        }
+        if (checkbox.checked) selectedForSale.add(item.catchId);
+        else selectedForSale.delete(item.catchId);
+        pendingSaleQuote = null;
+        requestedSaleIds = [];
+        updateSummary();
+      });
+      const details = document.createElement('span');
+      const name = document.createElement('strong');
+      name.textContent = species.name;
+      const meta = document.createElement('small');
+      meta.textContent = item.weightKg.toFixed(2) + ' kg · ' + species.rarity;
+      if (favourite) meta.append(' · ', shopIcon('lock'), ' Favourite · unsellable');
+      details.append(name, meta);
+      label.append(checkbox, shopThumbnail('fish/' + item.species, () => createFishModel(item.species, species.medianKg)), details);
+      const value = document.createElement('span');
+      value.className = 'shop-inventory-value';
+      value.textContent = kind === 'junk' ? '1 scrap' : shopFishPrice(item).toLocaleString() + ' coins at full rate';
+      const star = shopButton('', () => startShopRequest('favourite', () => network.setFavourite(item.catchId, !favourite)));
+      star.className = 'shop-star';
+      star.append(shopIcon('star'));
+      star.disabled = Boolean(shopRequest);
+      star.setAttribute('aria-pressed', String(favourite));
+      star.setAttribute('aria-label', (favourite ? 'Remove favourite ' : 'Favourite ') + species.name + ', ' + item.weightKg.toFixed(2) + ' kilograms');
+      row.append(label, value, star);
+      shopContent.append(row);
+    }
+  }
+}
+
+
+const wardrobeSlotNames = { head: 'Headwear', body: 'Clothing', feet: 'Footwear', rodSkin: 'Rods', bobber: 'Bobbers', held: 'Held items', chair: 'Chairs' };
+
+function renderWardrobe(wallet: ShopPlayerData, owned: ShopItem[]): void {
+  const layout = document.createElement('div');
+  layout.className = 'wardrobe-layout';
+  const studio = document.createElement('div');
+  studio.className = 'wardrobe-studio';
+  const items = document.createElement('div');
+  items.className = 'wardrobe-items';
+  const selected = owned.find((item) => item.id === wardrobeSelection) ?? owned[0] ?? null;
+  showShopPreview(studio, 'Your 3D avatar preview', 'wardrobe/' + JSON.stringify(wallet.equipped),
+    () => scene.wardrobeModel(null, wallet.equipped));
+
+  for (const slot of Object.keys(wardrobeSlotNames) as (keyof typeof wardrobeSlotNames)[]) {
+    const group = owned.filter((item) => item.slot === slot);
+    if (!group.length) continue;
+    const title = document.createElement('h3');
+    title.textContent = wardrobeSlotNames[slot];
+    const options = document.createElement('div');
+    options.className = 'wardrobe-options';
+    for (const item of group) {
+      const option = productCard(item, '', wallet.equipped[slot] === item.id ? 'Equipped' : '', selected?.id === item.id,
+        () => scene.shopProductModel(item), () => {
+          wardrobeSelection = item.id;
+          selectShopProduct(item.id);
+        });
+      option.classList.toggle('equipped', wallet.equipped[slot] === item.id);
+
+      options.append(option);
+    }
+    const clear = shopButton('Unequip ' + wardrobeSlotNames[slot].toLowerCase(), () =>
+      startShopRequest('equip', () => network.equipShopItem(slot, null)));
+    clear.disabled = !wallet.equipped[slot] || Boolean(shopRequest);
+    const groupSection = document.createElement('section');
+    groupSection.append(title, options, clear);
+    items.append(groupSection);
+  }
+  if (selected) {
+    const details = document.createElement('section');
+    details.className = 'wardrobe-details';
+    const name = document.createElement('h3');
+    name.textContent = selected.name;
+    const description = document.createElement('p');
+    description.textContent = [selected.collection, selected.rarity, selected.description].filter(Boolean).join(' · ');
+    if (selected.slot === 'transport') return;
+    const slot = selected.slot;
+    const equipped = wallet.equipped[slot] === selected.id;
+    const apply = document.createElement('button');
+    apply.type = 'button';
+    apply.className = 'wardrobe-apply';
+    apply.textContent = equipped ? 'Unequip' : 'Equip';
+    apply.disabled = Boolean(shopRequest);
+    apply.addEventListener('click', () => startShopRequest('equip', () => network.equipShopItem(slot, equipped ? null : selected.id)));
+    details.append(name);
+    if (description.textContent) details.append(description);
+    const selectedLabel = document.createElement('strong');
+    selectedLabel.className = 'shop-action-label';
+    selectedLabel.textContent = selected.name;
+    shopSaleFooter.append(selectedLabel, apply);
+    shopSaleFooter.classList.remove('hidden');
+    if (selected.slot === 'chair' && equipped) {
+      const chair = document.createElement('button');
+      chair.type = 'button';
+      chair.className = 'wardrobe-apply';
+      chair.textContent = roomPlayers.get(selfId)?.chairSeated ? 'Stand up' : 'Sit in chair';
+      chair.addEventListener('click', () => {
+        network.toggleShopChair();
+        closeShop();
+      });
+      details.append(chair);
+    }
+    items.append(details);
+  } else items.textContent = 'Items you buy at Pondside Shop will appear here.';
+  layout.append(studio, items);
+  shopContent.append(layout);
+}
+
+function renderTransport(wallet: ShopPlayerData, config: ShopConfig, garage: boolean): void {
+  if (!garage) {
+    const filters = document.createElement('div');
+    filters.className = 'shop-filters';
+    filters.append(shopSelect('Filter rides', [['all', 'All rides'], ['horse', 'Horses'], ['motorcycle', 'Motorcycles'], ['owned', 'Owned']], rideFilter, (value) => {
+      rideFilter = value;
+      renderShop();
+      shopContent.querySelector('select')?.focus();
+    }));
+    shopContent.append(filters);
+  }
+  const items = config.items.filter((item) => item.transport && (garage || rideFilter === 'owned'
+    ? wallet.ownedItems.includes(item.id) : rideFilter === 'all' || (item.transport.model === 'horse' ? 'horse' : 'motorcycle') === rideFilter));
+
+  const item = items.find((entry) => entry.id === selectedTransportId)
+    ?? items.find((entry) => entry.id === wallet.favouriteTransport) ?? items[0];
+  if (!item?.transport) {
+    clearShopPreview();
+    shopContent.append(garage ? 'Buy a horse or motorcycle at Pondside Shop to see it here.' : 'No rides match this filter.');
+    return;
+  }
+  const spec = item.transport;
+  const color = wallet.transportColors?.[item.id] ?? 0;
+  const layout = document.createElement('div');
+  layout.className = 'wardrobe-layout transport-layout';
+  const studio = document.createElement('div');
+  studio.className = 'wardrobe-studio';
+  showShopPreview(studio, '3D preview of ' + item.name + ' with rider', 'ride/' + item.id + '/' + color,
+    () => scene.transportPreview(item, color));
+
+  const details = document.createElement('div');
+  details.className = 'wardrobe-items';
+  const choices = document.createElement('div');
+  choices.className = 'shop-catalog-grid';
+  for (const entry of items) {
+    if (!entry.transport) continue;
+    const category = entry.transport.model === 'horse' ? 'Horse' : 'Motorcycle';
+    const subtitle = [category, entry.transport.speed + '×', shopPrice(entry)].join(' · ');
+    const status = wallet.ownedItems.includes(entry.id) ? 'Owned'
+      : purchaseRequirements(entry, wallet, config).some((requirement) => requirement.missing) ? 'Locked' : '';
+    choices.append(productCard(entry, subtitle, status, entry.id === item.id, () => scene.shopProductModel(entry), () => {
+      selectedTransportId = entry.id;
+      selectShopProduct(entry.id);
+    }));
+  }
+
+  const card = document.createElement('section');
+  card.className = 'wardrobe-details';
+  const title = document.createElement('h3');
+  title.textContent = item.name;
+  const stats = document.createElement('p');
+  stats.textContent = `${spec.model === 'horse' ? 'Horse' : 'Motorcycle'} · ${item.rarity ?? 'common'} · ${spec.speed}× walking speed at full boost`;
+  const description = document.createElement('p');
+  description.textContent = item.description ?? '';
+  card.append(title, stats, description);
+  const actions = document.createElement('div');
+  actions.className = 'shop-row-actions';
+  const action = (label: string, run: () => void, disabled = false) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'wardrobe-apply';
+    button.textContent = label;
+    button.disabled = disabled;
+    button.addEventListener('click', run);
+    actions.append(button);
+  };
+  if (garage) {
+    const controls = document.createElement('p');
+    controls.textContent = touchDeviceLayout ? 'Use the joystick to steer. Hold Boost while moving.' : 'WASD to steer, Shift to boost, Space to brake, L to summon, mount or dismount.';
+    card.append(controls);
+    const colorLabel = document.createElement('label');
+    colorLabel.className = 'transport-colors';
+    colorLabel.textContent = 'Colour';
+    const select = document.createElement('select');
+    spec.colors.forEach((shade, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = `Colour ${index + 1} (${shade})`;
+      select.append(option);
+    });
+    select.value = String(color);
+    const ride = roomPlayers.get(selfId)?.transport;
+    select.disabled = Boolean(ride?.mounted);
+    select.addEventListener('change', () => network.customizeTransport(item.id, Number(select.value), false));
+    colorLabel.append(select);
+    card.append(colorLabel);
+    action(wallet.favouriteTransport === item.id ? 'Favourited' : 'Set favourite',
+      () => network.customizeTransport(item.id, color, true), Boolean(ride?.mounted) || wallet.favouriteTransport === item.id);
+    if (ride?.itemId === item.id) {
+      action(ride.mounted ? 'Dismount' : 'Mount', () => { network.transport(ride.mounted ? 'dismount' : 'mount'); closeShop(); });
+      action('Recall', () => network.transport('recall'), ride.mounted);
+    } else action('Summon', () => { network.transport('summon', item.id); closeShop(); }, Boolean(ride?.mounted));
+    card.append(actions);
+  } else {
+    addRequirements(card, item, wallet, config);
+    showProductActions(item, wallet, config);
+  }
+  details.append(choices, card);
+  layout.append(studio, details);
+  shopContent.append(layout);
+}
+
+const buyCategories = { head: 'Headwear', body: 'Clothing', feet: 'Footwear', rodSkin: 'Fishing equipment', bobber: 'Fishing equipment', held: 'Accessories', chair: 'Accessories', transport: 'Rides' };
+
+function purchaseRequirements(item: ShopItem, wallet: ShopPlayerData, config: ShopConfig): { label: string; missing: boolean }[] {
+  const requirements = [];
+  if (item.prerequisite) {
+    const name = config.items.find((entry) => entry.id === item.prerequisite)?.name ?? item.prerequisite;
+    requirements.push({ label: name, missing: !wallet.ownedItems.includes(item.prerequisite) });
+  }
+  if (item.requiredFish) {
+    const { species, count } = item.requiredFish;
+    const protectedIds = protectedCatchIds(inventoryItems, wallet.favouriteCatchIds);
+    const available = inventoryItems.filter((fish) => fish.species === species && !protectedIds.has(fish.catchId)).length;
+    requirements.push({ label: count + ' spare ' + speciesConfig(species).name, missing: available < count });
+  }
+  if (item.requiresBuayaTrophy) requirements.push({ label: 'Earn a Buaya Trophy', missing: !wallet.trophies.length });
+  return requirements;
+}
+
+function addRequirements(panel: HTMLElement, item: ShopItem, wallet: ShopPlayerData, config: ShopConfig): void {
+  for (const requirement of purchaseRequirements(item, wallet, config)) {
+    const line = document.createElement('p');
+    line.className = 'shop-requirement';
+    const missing = requirement.missing && !wallet.ownedItems.includes(item.id);
+    line.append(shopIcon(missing ? 'lock' : 'check'), requirement.label);
+    panel.append(line);
+  }
+}
+
+function showProductActions(item: ShopItem, wallet: ShopPlayerData, config: ShopConfig): void {
+  const owned = wallet.ownedItems.includes(item.id);
+  const locked = purchaseRequirements(item, wallet, config).some((requirement) => requirement.missing);
+  const price = shopPrice(item);
+  const canAfford = wallet.coins >= item.price && wallet.scrap >= item.scrap;
+  const label = document.createElement('strong');
+  label.className = 'shop-action-label';
+  label.textContent = item.name + ' · ' + price;
+  const pin = shopButton(wallet.pinnedItem === item.id ? 'Unpin goal' : 'Pin goal', () =>
+    network.pinShopItem(wallet.pinnedItem === item.id ? null : item.id));
+  pin.disabled = Boolean(shopRequest);
+  const buy = shopButton(owned ? 'Owned' : locked ? 'Locked' : !canAfford ? 'Insufficient funds' : 'Buy', () => {
+    if (window.confirm('Buy ' + item.name + ' for ' + price + '?')) startShopRequest('purchase', () => network.buyShopItem(item.id));
+  });
+  buy.className = 'shop-sale-action';
+  buy.disabled = owned || locked || !canAfford || Boolean(shopRequest);
+  shopSaleFooter.append(label);
+  if (!owned) shopSaleFooter.append(pin);
+  shopSaleFooter.append(buy);
+  shopSaleFooter.classList.remove('hidden');
+}
+
+function renderBuy(wallet: ShopPlayerData, config: ShopConfig): void {
+  const catalog = config.items.filter((item) => item.slot !== 'transport');
+  const filters = document.createElement('div');
+  filters.className = 'shop-filters shop-buy-filters';
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.placeholder = 'Search gear';
+  search.setAttribute('aria-label', 'Search gear');
+  search.value = buySearch;
+  const layout = document.createElement('div');
+  layout.className = 'shop-buy-layout';
+  const grid = document.createElement('div');
+  grid.className = 'shop-catalog-grid';
+  const panel = document.createElement('section');
+  panel.className = 'shop-product-details';
+  const renderResults = () => {
+    clearPendingThumbnails();
+    const items = catalog.filter((item) => {
+      const owned = wallet.ownedItems.includes(item.id);
+      return (buyCategory === 'all' || buyCategories[item.slot] === buyCategory)
+        && item.name.toLowerCase().includes(buySearch.trim().toLowerCase())
+        && (buyOwnership === 'all' || (buyOwnership === 'owned' ? owned : !owned
+          && wallet.coins >= item.price && wallet.scrap >= item.scrap
+          && purchaseRequirements(item, wallet, config).every((requirement) => !requirement.missing)));
+    });
+    if (buySort === 'price') items.sort((a, b) => a.price - b.price);
+    const selected = items.find((item) => item.id === selectedProduct) ?? items[0];
+    grid.replaceChildren();
+    panel.replaceChildren();
+    shopSaleFooter.replaceChildren();
+    shopSaleFooter.classList.add('hidden');
+    if (!selected) {
+      clearShopPreview();
+      grid.textContent = 'No gear matches your search and filters.';
+      panel.classList.add('hidden');
+      return;
+    }
+    panel.classList.remove('hidden');
+    layout.classList.toggle('shop-detail-open', mobileProductOpen);
+    shopSaleFooter.classList.toggle('shop-mobile-detail', !mobileProductOpen);
+    for (const item of items) {
+      const status = wallet.ownedItems.includes(item.id) ? 'Owned'
+        : purchaseRequirements(item, wallet, config).some((requirement) => requirement.missing) ? 'Locked' : '';
+      grid.append(productCard(item, shopPrice(item), status, item.id === selected.id, () => scene.shopProductModel(item), () => {
+        selectedProduct = item.id;
+        mobileProductOpen = true;
+        renderResults();
+        if (matchMedia('(max-width: 640px)').matches) shopContent.scrollTop = 0;
+        const selector = matchMedia('(max-width: 640px)').matches ? '.shop-detail-back'
+          : '[data-product="' + CSS.escape(item.id) + '"]';
+        layout.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
+      }));
+    }
+    const back = shopButton('← Back to gear', () => {
+      mobileProductOpen = false;
+      renderResults();
+      grid.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+    });
+    back.className = 'shop-detail-back';
+    const studio = document.createElement('div');
+    studio.className = 'wardrobe-studio';
+    if (mobileProductOpen || !matchMedia('(max-width: 640px)').matches) {
+      showShopPreview(studio, '3D preview of ' + selected.name, 'gear/' + selected.id, () => scene.shopProductModel(selected));
+    } else clearShopPreview();
+    const title = document.createElement('h3');
+    title.textContent = selected.name;
+    const category = document.createElement('small');
+    category.textContent = [buyCategories[selected.slot], selected.rarity, selected.collection].filter(Boolean).join(' · ');
+    const description = document.createElement('p');
+    description.textContent = selected.description ?? shopGearDescription[selected.id] ?? '';
+    const cost = document.createElement('strong');
+    cost.textContent = shopPrice(selected);
+    panel.append(back, studio, category, title, cost);
+    if (description.textContent) panel.append(description);
+    addRequirements(panel, selected, wallet, config);
+    showProductActions(selected, wallet, config);
+  };
+  search.addEventListener('input', () => { buySearch = search.value; mobileProductOpen = false; renderResults(); });
+  const categories = [...new Set(catalog.map((item) => buyCategories[item.slot]))];
+  filters.append(search,
+    shopSelect('Gear category', [['all', 'All gear'], ...categories.map((category) => [category, category] as const)], buyCategory,
+      (value) => { buyCategory = value; mobileProductOpen = false; renderResults(); }),
+    shopSelect('Gear ownership', [['all', 'Any ownership'], ['owned', 'Owned'], ['available', 'Available to buy']], buyOwnership,
+      (value) => { buyOwnership = value; mobileProductOpen = false; renderResults(); }),
+    shopSelect('Sort gear', [['catalog', 'Catalog order'], ['price', 'Lowest coin price']], buySort,
+      (value) => { buySort = value; renderResults(); }));
+  layout.append(grid, panel);
+  shopContent.append(filters, layout);
+  renderResults();
+}
+
+const shopGearDescription: Record<string, string> = {
+  'straw-hat': 'A woven sun hat with a red band.',
+  'fishing-vest': 'A sage vest for a day beside the pond.',
+  'fiberglass-rod': 'A turquoise finish for your fishing rod.',
+  'golden-rod': 'A gold finish for your fishing rod.',
+  'gold-bobber': 'A golden float for your fishing line.',
+  umbrella: 'A handheld umbrella for rainy days.',
+  'fishing-chair': 'A wooden seat for your favourite fishing spot.',
+};
+
+matchMedia('(max-width: 640px)').addEventListener('change', () => {
+  if (shopTab === 'shop' && !shopModal.classList.contains('hidden')) renderShop();
+});
+
+function renderShopHistory(wallet: ShopPlayerData, config: ShopConfig): void {
+  const typeNames = { 'fish-sale': 'Sale', 'scrap-recycle': 'Recycling', purchase: 'Purchase', 'trophy-award': 'Trophy earned', 'trophy-sale': 'Trophy sale' };
+  const filters = document.createElement('div');
+  filters.className = 'shop-filters';
+  filters.append(shopSelect('Filter transactions', [['all', 'All transactions'], ['purchase', 'Purchases'], ['sales', 'Sales'], ['scrap', 'Scrap transactions'], ['rides', 'Ride purchases']], historyFilter, (value) => {
+    historyFilter = value;
+    historyLimit = 25;
+    renderShop();
+    shopContent.querySelector('select')?.focus();
+  }));
+  shopContent.append(filters);
+  const items = new Map(config.items.map((item) => [item.id, item]));
+  const entries = [...wallet.transactions].reverse().filter((entry) => {
+    switch (historyFilter) {
+      case 'purchase': return entry.type === 'purchase';
+      case 'sales': return entry.type === 'fish-sale' || entry.type === 'trophy-sale';
+      case 'scrap': return entry.scrap !== 0 || entry.type === 'scrap-recycle';
+      case 'rides': return entry.type === 'purchase' && Boolean(items.get(entry.itemId)?.transport);
+      default: return true;
+    }
+  });
+  if (!entries.length) shopContent.append(wallet.transactions.length ? 'No transactions match this filter.' : 'Your sales, purchases, and rewards will appear here.');
+  let previousDay = '';
+  for (const transaction of entries.slice(0, historyLimit)) {
+    const item = items.get(transaction.itemId);
+    const fish = FISH_CONFIG.species.find((species) => species.id === transaction.itemId);
+    const date = new Date(transaction.at);
+    const day = date.toLocaleDateString(undefined, { dateStyle: 'long' });
+    if (day !== previousDay) {
+      const heading = document.createElement('h3');
+      heading.textContent = day;
+      shopContent.append(heading);
+      previousDay = day;
+    }
+    const row = document.createElement('div');
+    row.className = 'shop-row shop-history-row';
+    const icon = document.createElement('div');
+    icon.className = 'shop-history-icon';
+    icon.append(shopIcon(transaction.type === 'purchase' ? item?.transport ? 'transport' : 'shop' : 'sell'));
+    const label = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = (item?.name ?? fish?.name ?? (transaction.itemId === 'mixed-catches' ? 'Mixed catches' : 'Buaya Trophy')) + ' × ' + transaction.quantity;
+    const time = document.createElement('time');
+    time.dateTime = date.toISOString();
+    time.textContent = typeNames[transaction.type] + ' · ' + date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    label.append(name, time);
+    const amounts = document.createElement('div');
+    for (const [currency, value] of [['coins', transaction.coins], ['scrap', transaction.scrap]] as const) {
+      if (!value) continue;
+      const amount = document.createElement('span');
+      amount.className = value > 0 ? 'shop-earning' : 'shop-expense';
+      amount.textContent = (value > 0 ? '+' : '−') + Math.abs(value).toLocaleString() + ' ' + currency;
+      amounts.append(amount);
+    }
+    row.append(icon, label, amounts);
+    shopContent.append(row);
+  }
+  if (entries.length > historyLimit) {
+    const more = shopButton('Load more', () => {
+      historyLimit += 25;
+      renderShop();
+      shopContent.querySelector<HTMLButtonElement>('.shop-history-more')?.focus({ preventScroll: true });
+    });
+    more.className = 'shop-history-more';
+    shopContent.append(more);
+  }
+}
+
+function renderShop(): void {
+  updateEconomyHud();
+  if (shopModal.classList.contains('hidden')) return;
+  const scroll = shopContent.scrollTop;
+  clearPendingThumbnails();
+  shopSaleFooter.replaceChildren();
+  shopSaleFooter.classList.add('hidden');
+  shopSaleFooter.classList.remove('shop-mobile-detail');
+  shopContent.replaceChildren();
+  const wallet = shopData;
+  const config = shopConfig;
+  if (!wallet || !config) {
+    shopContent.textContent = 'Loading the shop…';
+    return;
+  }
+  if (shopTab === 'garage' || shopTab === 'transport') {
+    renderTransport(wallet, config, shopTab === 'garage');
+  } else if (shopTab === 'sell') {
+    const count = wallet.dailySold.count;
+    const header = document.createElement('section');
+    header.className = 'shop-daily-summary';
+    const tiers = config.dailySell.tiers;
+    const tier = tiers.find((entry) => count < entry.through) ?? tiers.at(-1);
+    const nextTier = tier ? tiers[tiers.indexOf(tier) + 1] : undefined;
+    const fullPrice = tiers.filter((entry) => entry.payFactor === 1).at(-1)?.through ?? 0;
+    const title = document.createElement('strong');
+    title.textContent = count.toLocaleString() + ' fish sold today';
+    const summary = document.createElement('p');
+    summary.textContent = (tier?.payFactor ?? 1) * 100 + '% payout · ' + Math.max(0, fullPrice - count).toLocaleString() + ' full-price sales left';
+    if (nextTier && tier) summary.textContent += ' · Next: ' + nextTier.payFactor * 100 + '% after ' + tier.through.toLocaleString();
+    const progress = document.createElement('progress');
+    progress.max = Math.max(1, fullPrice);
+    progress.value = Math.min(count, progress.max);
+    progress.setAttribute('aria-label', 'Full-price sales used today');
+    header.append(title, summary, progress);
+    shopContent.append(header);
+    const trophies = wallet.trophies.filter((entry) => entry.soldAt === null);
+    if (trophies.length) {
+      const heading = document.createElement('h3');
+      heading.textContent = 'Crocodile trophies';
+      shopContent.append(heading);
+    }
+    for (const trophy of trophies) {
+      const row = document.createElement('div');
+      row.className = 'shop-row';
+      const name = document.createElement('strong');
+      name.textContent = 'Buaya Trophy';
+      const price = config.trophyValue.toLocaleString() + ' coins';
+      const sell = shopButton('Sell for ' + price, () => {
+        if (window.confirm('Sell this Buaya Trophy for ' + price + '?')) startShopRequest('trophy', () => network.sellTrophy(trophy.encounterId));
+      });
+      sell.disabled = Boolean(shopRequest);
+      row.append(name, sell);
+      shopContent.append(row);
+    }
+    renderCatchSale(wallet, config);
+  } else if (shopTab === 'shop') {
+    renderBuy(wallet, config);
+  } else if (shopTab === 'wardrobe') {
+    renderWardrobe(wallet, config.items.filter((item) => item.slot !== 'transport' && wallet.ownedItems.includes(item.id)));
+  } else {
+    renderShopHistory(wallet, config);
+  }
+  shopContent.scrollTop = scroll;
+}
+
 
 function holdFish(catchId: string): void {
   if (scene.carryingStoneId(selfId)) { showToast('Throw the stone first.'); return; }
@@ -2069,6 +2946,14 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       portalPromptDismissedUntilExit = false;
       applyWeather(message.weather, false);
       selfId = message.selfId;
+      shopData = message.shop ?? null;
+      shopConfig = message.shopConfig ?? null;
+      scene.setTransportCatalog(shopConfig?.items ?? []);
+      if (shopConfig) {
+        scene.setShopPosition(shopConfig.stall.x, shopConfig.stall.z);
+        minimap.setShopPosition(shopConfig.stall.x, shopConfig.stall.z);
+      }
+      updateEconomyHud();
       voiceResumeToken = message.resumeToken;
       theater.setSession(selfId, message.room, message.resumeToken);
       theater.setOccluded(false);
@@ -2141,14 +3026,22 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       formError.textContent = '';
       const resumeKey = `mengai:resume:${encodeURIComponent(message.room)}:${encodeURIComponent(name.toLocaleLowerCase())}`;
       if (message.resumeToken) localStorage.setItem(resumeKey, message.resumeToken);
+      currentSaveKey = message.ownerKey ?? null;
+      if (currentSaveKey) localStorage.setItem(resumeKey.replace('mengai:resume:', 'mengai:owner:'), currentSaveKey);
+      document.querySelector<HTMLInputElement>('#save-key')!.value = '';
     },
     state: (players, serverTime) => {
       observeServerTime(serverTime);
+      const oldRide = roomPlayers.get(selfId)?.transport;
       syncRoomPlayerRoster(players);
       bowlingMode.setRoomPlayers(players);
       for (const player of players) scene.upsert(player, serverTime);
       paintingController.syncRemotePaintings(players);
       const me = players.find((player) => player.id === selfId);
+      const ride = me?.transport;
+      if (oldRide?.itemId !== ride?.itemId || oldRide?.mounted !== ride?.mounted) {
+        if (shopTab === 'garage') renderShop();
+      }
       if (me) updateChickenScore(me.chickenScore);
       updateCount();
     },
@@ -2214,6 +3107,78 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     fastestSlayer: updateFastestSlayer,
     inventorySync: syncInventory,
     inventoryAdd: addInventoryItem,
+    shopState: (message) => {
+      shopData = message.shop;
+      shopConfig = message.config;
+      scene.setTransportCatalog(shopConfig.items);
+      scene.setShopPosition(shopConfig.stall.x, shopConfig.stall.z);
+      minimap.setShopPosition(shopConfig.stall.x, shopConfig.stall.z);
+      inventoryItems = message.items ?? inventoryItems;
+      renderShop();
+    },
+    shopSale: (message) => {
+      if (shopRequest === 'sale') shopRequest = null;
+      selectedForSale.clear();
+      pendingSaleQuote = null;
+      requestedSaleIds = [];
+      shopData = message.shop;
+      inventoryItems = message.items ?? inventoryItems;
+      renderShop();
+      renderBackpack();
+      setShopStatus(`${message.result.soldCount} ${message.result.soldCount === 1 ? 'catch sold' : 'catches sold'}.`);
+      showCoinFloat(message.result.gained ?? 0);
+    },
+    shopPurchase: (message) => {
+      if (shopRequest === 'purchase') shopRequest = null;
+      const spent = (shopData?.coins ?? message.shop.coins) - message.shop.coins;
+      shopData = message.shop;
+      inventoryItems = message.items ?? inventoryItems;
+      renderShop();
+      renderBackpack();
+      showCoinFloat(-spent);
+      setShopStatus('Purchase complete.');
+    },
+    shopEquip: (shop) => {
+      if (shopRequest === 'equip' || shopRequest === 'favourite') {
+        setShopStatus(shopRequest === 'equip' ? 'Equipment updated.' : 'Favourite updated.');
+        shopRequest = null;
+      }
+      const restoreFocus = document.activeElement?.classList.contains('wardrobe-apply');
+      shopData = shop;
+      pendingSaleQuote = null;
+      renderShop();
+      renderBackpack();
+      if (restoreFocus) shopSaleFooter.querySelector<HTMLButtonElement>('.wardrobe-apply')?.focus();
+    },
+    shopChair: (message) => { shopData = message.shop; renderShop(); },
+    shopError: (message) => {
+      shopRequest = null;
+      pendingSaleQuote = null;
+      renderShop();
+      if (shopModal.classList.contains('hidden')) showToast(message);
+      else setShopStatus(message);
+    },
+    saleQuote: (quote) => {
+      if (shopRequest !== 'quote') return;
+      if (quote.catchIds.length !== requestedSaleIds.length || !quote.catchIds.every((id, index) => id === requestedSaleIds[index])) return;
+      shopRequest = null;
+      setShopStatus('Review the quoted payout before selling.');
+      pendingSaleQuote = quote;
+      renderShop();
+      shopSaleFooter.querySelector('button')?.focus();
+    },
+    trophyUpdate: (shop, gained) => {
+      if (shopRequest === 'trophy' && gained !== null) { shopRequest = null; setShopStatus('Trophy sold.'); }
+      shopData = shop;
+      renderShop();
+      renderBackpack();
+      if (gained === null) showToast('Buaya Trophy added to your Backpack.');
+      else showCoinFloat(gained);
+    },
+    equipmentChanged: (playerId, equipped, chairSeated) => {
+      const player = roomPlayers.get(playerId);
+      if (player) { player.equipped = equipped; player.chairSeated = chairSeated; scene.upsert(player); }
+    },
     inventoryRemove: (catchId) => {
       inventoryItems = inventoryItems.filter((item) => item.catchId !== catchId);
       if (pendingReleaseId === catchId) pendingReleaseId = null;
@@ -2303,11 +3268,13 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     },
     bowlingReward: (reward) => bowlingMode.showReward(reward),
     disconnected: (details) => {
+      shopRequest = null;
       paintingController.exitPainting();
       if (reconnecting) {
         scheduleReconnect();
         return;
       }
+      if (!shopModal.classList.contains('hidden')) closeShop();
       joined = false;
       theater.reset();
       roomPlayers.clear();
@@ -2364,7 +3331,9 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
   paintingController.setNetwork(network);
   paintingController.setSaveHandler((title, imageData) => network.savePainting(currentRoom, voiceResumeToken, title, imageData));
   const resumeKey = `mengai:resume:${encodeURIComponent(room)}:${encodeURIComponent(name.toLocaleLowerCase())}`;
-  network.connect(room, name, localStorage.getItem(resumeKey) ?? undefined);
+  const inputKey = document.querySelector<HTMLInputElement>('#save-key')!.value.trim();
+  const ownerKey = inputKey || localStorage.getItem(resumeKey.replace('mengai:resume:', 'mengai:owner:')) || undefined;
+  network.connect(room, name, localStorage.getItem(resumeKey) ?? undefined, ownerKey);
 }
 
 form.addEventListener('submit', (event) => {
@@ -2406,7 +3375,6 @@ document.addEventListener('click', (event) => {
     weatherBadge.setAttribute('aria-expanded', 'false');
     if (document.activeElement instanceof HTMLElement && weatherControl.contains(document.activeElement)) document.activeElement.blur();
   }
-  if (!musicControl.contains(target)) setMusicPanel(false);
   if (!emojiDock.contains(target) && !emojiPicker.classList.contains('hidden')) setEmojiPickerOpen(false);
 });
 
@@ -2461,7 +3429,6 @@ voiceToggle.addEventListener('click', () => {
 voiceSettingsToggle.addEventListener('click', () => setVoicePanel(voicePanel.classList.contains('hidden')));
 voiceSettingsClose.addEventListener('click', () => setVoicePanel(false));
 voiceAudioUnlock.addEventListener('click', () => { void voice.resumeAudioPlayback(); });
-musicToggle.addEventListener('click', () => setMusicPanel(musicPanel.classList.contains('hidden')));
 musicVolume.addEventListener('input', () => {
   music.setVolume(Number(musicVolume.value));
   updateMusicControls();
@@ -2515,6 +3482,7 @@ gameCanvas.addEventListener('pointerdown', (event) => {
   if (!joined || theater.isFocused || theater.isMenuOpen || isPhotoboothMode || reelGame || scene.fishingState() !== 'idle' || event.pointerType !== 'mouse' || event.button !== 0) return;
   if (document.pointerLockElement === gameCanvas) return;
   event.preventDefault();
+  gameCanvas.focus({ preventScroll: true });
   try { void Promise.resolve(gameCanvas.requestPointerLock()).catch(() => {}); }
   catch { showToast('Mouse look could not be enabled. Use A/D to turn.'); }
 });
@@ -2541,7 +3509,48 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('pointerlockerror', () => showToast('Mouse look could not be enabled. Use A/D to turn.'));
 
 const keyNames: Record<string, string> = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', ' ': 'space' };
+function canOrbitCamera(): boolean {
+  return joined && !isPageHidden && !arenaMode && !bowlingMode.isActive && !reelGame && scene.avatarOrbitAvailable
+    && !theater.isFocused && !theater.isMenuOpen && !jukebox.isOpen && !paintingController.isActive() && !isPhotoboothMode
+    && !openSidePanel && !hud.classList.contains('dock-open')
+    && [shopModal, settingsPanel, voicePanel, expandedMap, whatsNew].every((panel) => panel.classList.contains('hidden'))
+    && ![...document.querySelectorAll('dialog[open], [role="dialog"][aria-modal="true"]')]
+      .some((dialog) => dialog.getClientRects().length > 0 && getComputedStyle(dialog).visibility === 'visible');
+}
+
+function hasOrbitKeyboardFocus(): boolean {
+  return document.activeElement === gameCanvas || document.activeElement === document.body;
+}
+
+gameCanvas.addEventListener('wheel', (event) => {
+  if (event.ctrlKey || event.metaKey || !canOrbitCamera()) return;
+  event.preventDefault();
+  const units = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1;
+  scene.avatarCamera.scroll(event.deltaY * units);
+}, { passive: false });
+
 window.addEventListener('keydown', (event) => {
+  if (!shopModal.classList.contains('hidden')) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeShop();
+    } else if (event.key === 'Tab') {
+      const controls = [...shopModal.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')].filter((control) => control.tabIndex >= 0 && control.getClientRects().length);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (!shopModal.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first)?.focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+    return;
+  }
   if (!whatsNew.classList.contains('hidden')) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -2550,6 +3559,17 @@ window.addEventListener('keydown', (event) => {
     else if (!whatsNew.contains(event.target as Node)) {
       event.preventDefault();
       whatsNewDismiss.focus({ preventScroll: true });
+    }
+    return;
+  }
+  if (event.key === 'Tab') return;
+  if (event.code === 'BracketLeft' || event.code === 'BracketRight' || event.code === 'Backslash') {
+    if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey
+      || !hasOrbitKeyboardFocus() || !canOrbitCamera()) return;
+    event.preventDefault();
+    if (!event.repeat) {
+      if (event.code === 'Backslash') scene.avatarCamera.reset();
+      else scene.avatarCamera.press(event.code === 'BracketLeft' ? -1 : 1);
     }
     return;
   }
@@ -2615,6 +3635,7 @@ window.addEventListener('keydown', (event) => {
     else if (!chatPanel.classList.contains('hidden') && chatPanel.contains(document.activeElement)) setChatOpen(false);
     else if (!chatPanel.classList.contains('hidden')) setChatOpen(false);
     else if (document.activeElement === chatInput) chatInput.blur();
+    else if (hasOrbitKeyboardFocus() && joined) viewToggle.focus({ preventScroll: true });
     return;
   }
   if (reelGame) {
@@ -2624,6 +3645,17 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = keyNames[event.key] ?? event.key.toLowerCase();
+  if (key === 'b' && joined && !event.repeat) { event.preventDefault(); openGarage(); return; }
+  if (key === 'l' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey
+    && (transportContextAction() || summonTransportShortcut())) {
+    event.preventDefault();
+    return;
+  }
+  if (roomPlayers.get(selfId)?.transport?.mounted && (key === 'space' || key === 'shift')) {
+    event.preventDefault();
+    keys.add(key);
+    return;
+  }
   if (paintingController.isActive()) {
     if (key === 'g' || key === 'escape') {
       event.preventDefault();
@@ -2666,6 +3698,11 @@ window.addEventListener('keydown', (event) => {
   if (key === 'j' && joined && !event.repeat && isNearJukebox()) {
     event.preventDefault();
     openJukebox();
+    return;
+  }
+  if (key === 'e' && joined && !event.repeat && isNearShop()) {
+    event.preventDefault();
+    openShop();
     return;
   }
   if (key === 't' && joined && !event.repeat && theater.isNearby) {
@@ -2786,7 +3823,7 @@ window.addEventListener('keydown', (event) => {
     toggleExpandedMap();
     return;
   }
-  if (key === 'l' && joined && !event.repeat) {
+  if (key === 'k' && joined && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
     event.preventDefault();
     setOpenSidePanel(openSidePanel === 'leaderboard' ? null : 'leaderboard');
     return;
@@ -2865,6 +3902,10 @@ window.addEventListener('keydown', (event) => {
   keys.add(key);
 });
 window.addEventListener('keyup', (event) => {
+  if ((event.code === 'BracketLeft' || event.code === 'BracketRight') && scene.avatarCamera.isHeld) {
+    if (hasOrbitKeyboardFocus() && canOrbitCamera()) scene.avatarCamera.release(event.code === 'BracketLeft' ? -1 : 1);
+    else scene.avatarCamera.cancel();
+  }
   if (jukebox.isOpen) return;
   if (bowlingMode.handleKeyUp(event)) return;
   if (event.key.toLowerCase() === 'v' && voice.isPushToTalk) void voice.setPushToTalkHeld(false);
@@ -2879,7 +3920,11 @@ window.addEventListener('keyup', (event) => {
   }
   keys.delete(key);
 });
+window.addEventListener('focusin', () => {
+  if (!hasOrbitKeyboardFocus()) scene.avatarCamera.cancel();
+});
 window.addEventListener('blur', () => {
+  scene.avatarCamera.cancel();
   if (voice.isPushToTalk) void voice.setPushToTalkHeld(false);
   bowlingMode.handleBlur();
   const wasMoving = hasForwardInput();
@@ -2891,6 +3936,7 @@ window.addEventListener('blur', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    scene.avatarCamera.cancel();
     isPageHidden = true;
     bowlingMode.handleBlur();
     const wasMoving = hasForwardInput();
@@ -2926,6 +3972,7 @@ function animate(now: number): void {
     mouseTurnRemaining = Math.max(-1.2, Math.min(1.2, mouseTurnRemaining - look.x * 0.02));
   }
   const inBowling = bowlingMode.isActive;
+  if (scene.avatarCamera.isHeld && (!hasOrbitKeyboardFocus() || !canOrbitCamera())) scene.avatarCamera.cancel();
   const ferrisRiding = scene.isFerrisRiding;
   if (ferrisRiding !== lastFerrisRiding) {
     playFerrisDing(ferrisRiding);
@@ -2975,8 +4022,15 @@ function animate(now: number): void {
       lastArenaMoveAt = now;
     }
   }
-  if (joined && !paintingController.isActive() && !arenaMode && !houseMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {
-    const forward = input.forward;
+  if (joined && !houseMode && roomPlayers.get(selfId)?.transport?.mounted) {
+    if (now - lastTransportInputAt >= 50) {
+      const blocked = !shopModal.classList.contains('hidden') || isPageHidden;
+      network.transportInput(blocked ? 0 : input.forward, blocked ? 0 : input.turn,
+        !blocked && (keys.has('shift') || input.isHeld('secondary')), blocked || keys.has('space'));
+      lastTransportInputAt = now;
+    }
+  } else if (joined && !paintingController.isActive() && !arenaMode && !houseMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {
+    let forward = input.forward;
     const stickTurn = input.turn;
     let turn = stickTurn;
     if (stickTurn === 0 && mouseTurnRemaining !== 0 && delta > 0) {
@@ -2986,9 +4040,22 @@ function animate(now: number): void {
       turn = mouseStep / (MOVEMENT_RULES.turnSpeedRadians * delta);
     } else if (stickTurn !== 0) mouseTurnRemaining = 0;
     const position = scene.getPosition();
-    const next = stepMovement({ x: position.x, z: position.z, rotY: scene.localFacing() }, forward, turn, delta);
+    const facing = scene.localFacing();
+    const cameraHeading = scene.avatarOrbitAvailable ? scene.avatarCamera.movementHeading : null;
+    if (forward !== 0 && turn === 0 && cameraHeading !== null && delta > 0) {
+      const turnBudget = MOVEMENT_RULES.turnSpeedRadians * delta;
+      const headingError = shortestAngleDelta(facing, cameraHeading);
+      turn = Math.max(-1, Math.min(1, headingError / turnBudget));
+      forward *= Math.max(0, Math.cos(headingError - turn * turnBudget));
+    }
+    const next = stepMovement({ x: position.x, z: position.z, rotY: facing }, forward, turn, delta);
     scene.setLocalMotion(next.x, next.z, next.rotY);
   }
+  const mounted = roomPlayers.get(selfId)?.transport?.mounted === true;
+  const showTransportPrompt = joined && !arenaMode && !houseMode && !inBowling && !touchUiActive && !reelGame
+    && !paintingController.isActive() && shopModal.classList.contains('hidden') && (mounted || nearOwnTransport());
+  transportPrompt.classList.toggle('hidden', !showTransportPrompt);
+  transportPromptLabel.textContent = mounted ? 'Dismount' : 'Mount';
   if (joined && !arenaMode && !houseMode && !inBowling && now - lastMinimapRenderAt >= 66) {
     lastMinimapRenderAt = now;
     minimap.render(now, scene.mapPlayers());
@@ -3001,6 +4068,7 @@ function animate(now: number): void {
       photoboothPrompt.classList.add('hidden');
       jukeboxPrompt.classList.add('hidden');
       housePrompt.classList.add('hidden');
+      shopPrompt.classList.add('hidden');
       fishPrompt.classList.add('hidden');
       portalPrompt.classList.add('hidden');
     } else {
@@ -3038,6 +4106,7 @@ function animate(now: number): void {
       housePrompt.classList.toggle('hidden', !nearHouse);
       const houseLabel = housePrompt.querySelector('span');
       if (houseLabel) houseLabel.textContent = touchUiActive ? 'Tap to enter House' : 'Press E to enter House';
+      shopPrompt.classList.toggle('hidden', !isNearShop() || !shopModal.classList.contains('hidden'));
       const position = scene.getPosition();
       jukebox.setDistance(Math.hypot(position.x - WORLD_CONFIG.jukebox.x, position.z - WORLD_CONFIG.jukebox.z));
       syncMusicDuck();
@@ -3062,7 +4131,7 @@ function animate(now: number): void {
   scene.setLocalDanceBlocked(arenaMode || houseMode || inBowling || isPhotoboothMode || theater.isFocused || theater.isMenuOpen || jukebox.isOpen || reelGame !== null
     || !chatPanel.classList.contains('hidden') || !backpackPanel.classList.contains('hidden') || !leaderboardPanel.classList.contains('hidden')
     || !fishViewerRoot.classList.contains('hidden') || !catchPopup.classList.contains('hidden') || !expandedMap.classList.contains('hidden')
-    || !voicePanel.classList.contains('hidden') || !musicPanel.classList.contains('hidden') || !arenaPartyPanel.classList.contains('hidden')
+    || !voicePanel.classList.contains('hidden') || !arenaPartyPanel.classList.contains('hidden')
     || !whatsNew.classList.contains('hidden'));
   if (inBowling) bowlingMode.render(Date.now() + serverClockOffset, delta);
   else if (arenaMode) arenaView.render(Date.now() + serverClockOffset, delta);

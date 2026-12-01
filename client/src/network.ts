@@ -6,6 +6,8 @@ import type { ArenaSnapshot } from '../../shared/arenaConfig';
 import type { BowlingSnapshot } from '../../shared/bowlingConfig';
 import type { HouseSnapshot } from '../../shared/houseConfig';
 import type { SavedPainting } from '../../shared/painting';
+import type { SaleQuote, ShopConfig, ShopPlayerData } from '../../shared/shop';
+import type { TransportState } from '../../shared/transport';
 
 export type FishingState = 'idle' | 'casting' | 'waiting' | 'bite' | 'fighting' | 'reeling';
 
@@ -174,6 +176,7 @@ export interface PlayerSnapshot {
   ferrisExitQueued?: boolean;
   equipped?: Record<string, string | null>;
   chairSeated?: boolean;
+  transport?: TransportState | null;
   painting?: PaintingSnapshot | null;
 }
 
@@ -236,7 +239,7 @@ export interface TheaterSignal {
 }
 
 type Handlers = {
-  joined: (message: { selfId: string; room: string; resumeToken: string; serverTime: number; players: PlayerSnapshot[]; leaderboard: CatchEntry[]; personalBest: CatchEntry | null; stones: StoneSnapshot[]; campfireCooking: CampfireCooking | null; weather: WeatherSnapshot; chickens: ChickenSnapshot[]; crocodileScores: CrocodileScore[]; fastestSlayer: FastestSlayerRecord | null; theater: TheaterState; seatOccupancy: Record<string, string>; ferrisWheelStartedAt: number; bowlingBestScore?: number }) => void;
+  joined: (message: { selfId: string; room: string; resumeToken: string; ownerKey?: string; serverTime: number; players: PlayerSnapshot[]; leaderboard: CatchEntry[]; personalBest: CatchEntry | null; stones: StoneSnapshot[]; campfireCooking: CampfireCooking | null; weather: WeatherSnapshot; chickens: ChickenSnapshot[]; crocodileScores: CrocodileScore[]; fastestSlayer: FastestSlayerRecord | null; theater: TheaterState; seatOccupancy: Record<string, string>; ferrisWheelStartedAt: number; bowlingBestScore?: number; shop?: ShopPlayerData; shopConfig?: ShopConfig }) => void;
   state: (players: PlayerSnapshot[], serverTime: number) => void;
   playerJoined: (player: PlayerSnapshot, serverTime: number) => void;
   playerLeft: (playerId: string) => void;
@@ -289,6 +292,15 @@ type Handlers = {
   inventorySync: (items: InventoryItem[], totalCaught: number, personalBest: InventoryItem | null, collection: InventoryItem[]) => void;
   inventoryAdd: (item: InventoryItem) => void;
   inventoryRemove: (catchId: string) => void;
+  shopState: (message: { shop: ShopPlayerData; config: ShopConfig; items: InventoryItem[] }) => void;
+  shopSale: (message: { result: { gained: number; soldCount: number }; shop: ShopPlayerData; items: InventoryItem[] }) => void;
+  shopPurchase: (message: { shop: ShopPlayerData; items: InventoryItem[] }) => void;
+  shopEquip: (shop: ShopPlayerData) => void;
+  shopChair: (message: { seated: boolean; shop: ShopPlayerData }) => void;
+  shopError: (message: string) => void;
+  trophyUpdate: (shop: ShopPlayerData, gained: number | null) => void;
+  saleQuote: (quote: SaleQuote) => void;
+  equipmentChanged: (playerId: string, equipped: Record<string, string | null>, chairSeated: boolean) => void;
   playerHolding: (playerId: string, fish: HeldFish | null) => void;
   playerHoldingPainting: (playerId: string, painting: SavedPainting | null) => void;
   campfireCooking: (cooking: CampfireCooking | null) => void;
@@ -328,7 +340,7 @@ export class Network {
 
   constructor(handlers: Handlers) { this.handlers = handlers; }
 
-  connect(room: string, name: string, resumeToken?: string): void {
+  connect(room: string, name: string, resumeToken?: string, ownerKey?: string): void {
     this.intentionalClose = false;
     this.socket?.close();
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -336,7 +348,7 @@ export class Network {
     const socket = new WebSocket(socketUrl);
     this.socket = socket;
     socket.addEventListener('open', () => {
-       this.send({ type: 'join', room, name, resumeToken });
+       this.send({ type: 'join', room, name, resumeToken, ownerKey });
       this.pingTimer = window.setInterval(() => {
         const id = ++this.pingId;
         this.pendingPings.set(id, Date.now());
@@ -464,6 +476,16 @@ export class Network {
         case 'inventory_sync': this.handlers.inventorySync(message.items as InventoryItem[], Number(message.totalCaught) || 0, message.personalBest as InventoryItem | null, message.collection as InventoryItem[] ?? []); break;
         case 'inventory_add': this.handlers.inventoryAdd(message.item as InventoryItem); break;
         case 'inventory_remove': this.handlers.inventoryRemove(String(message.catchId)); break;
+        case 'shop_state': this.handlers.shopState(message as unknown as Parameters<Handlers['shopState']>[0]); break;
+        case 'shop_sale': this.handlers.shopSale(message as unknown as Parameters<Handlers['shopSale']>[0]); break;
+        case 'shop_purchase': this.handlers.shopPurchase(message as unknown as Parameters<Handlers['shopPurchase']>[0]); break;
+        case 'shop_equip': this.handlers.shopEquip(message.shop as ShopPlayerData); break;
+        case 'shop_chair': this.handlers.shopChair(message as unknown as Parameters<Handlers['shopChair']>[0]); break;
+        case 'shop_error': this.handlers.shopError(String(message.message ?? 'Shop action rejected.')); break;
+        case 'trophy_earned': this.handlers.trophyUpdate(message.shop as ShopPlayerData, null); break;
+        case 'trophy_sold': this.handlers.trophyUpdate(message.shop as ShopPlayerData, Number(message.gained)); break;
+        case 'sale_quote': this.handlers.saleQuote(message.quote as SaleQuote); break;
+        case 'equipment_changed': this.handlers.equipmentChanged(String(message.playerId), (message.equipped ?? {}) as Record<string, string | null>, Boolean(message.chairSeated)); break;
         case 'player_holding': this.handlers.playerHolding(String(message.playerId), message.fish as HeldFish | null); break;
         case 'player_holding_painting': this.handlers.playerHoldingPainting(String(message.playerId), message.painting as SavedPainting | null); break;
         case 'campfire_cooking': this.handlers.campfireCooking(message.cooking as CampfireCooking); break;
@@ -537,6 +559,26 @@ export class Network {
   cancelFishing(): void { this.send({ type: 'fish_cancel' }); }
   sendChat(text: string): void { this.send({ type: 'chat', text }); }
   sendPlayerEmoji(emoji: string): void { this.send({ type: 'player_emoji', emoji }); }
+  openShop(): void { this.send({ type: 'shop_open' }); }
+  quoteSale(catchIds: string[]): void { this.send({ type: 'quote_sale', catchIds }); }
+  sellSelected(quote: SaleQuote): void {
+    this.send({ type: 'sell_selected', catchIds: quote.catchIds, coins: quote.coins, scrap: quote.scrap, balanceCoins: quote.balance.coins, balanceScrap: quote.balance.scrap });
+  }
+  setFavourite(catchId: string, favourite: boolean): void { this.send({ type: 'favourite_catch', catchId, favourite }); }
+  sellTrophy(encounterId: string): void { this.send({ type: 'sell_trophy', encounterId }); }
+  transport(action: 'summon' | 'mount' | 'dismount' | 'recall', itemId?: string): void {
+    this.send({ type: `transport_${action}`, itemId });
+  }
+  transportInput(forward: number, turn: number, boost: boolean, brake: boolean): void {
+    this.send({ type: 'transport_input', forward, turn, boost, brake });
+  }
+  customizeTransport(itemId: string, color: number, favourite: boolean): void {
+    this.send({ type: 'transport_customize', itemId, color, favourite });
+  }
+  buyShopItem(itemId: string): void { this.send({ type: 'buy_item', itemId }); }
+  equipShopItem(slot: string, itemId: string | null): void { this.send({ type: 'equip', slot, itemId }); }
+  pinShopItem(itemId: string | null): void { this.send({ type: 'shop_pin', itemId }); }
+  toggleShopChair(): void { this.send({ type: 'shop_toggle_chair' }); }
   enqueueJukebox(videoId: string): boolean {
     if (this.socket?.readyState !== WebSocket.OPEN) return false;
     this.send({ type: 'jukebox:enqueue', videoId });

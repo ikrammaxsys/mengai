@@ -24,11 +24,17 @@ import { THEATER_SEATS, THEATER_SEAT_INTERACTION_RADIUS } from '../../shared/the
 import { createWeatherSnapshot, isWeatherType, WEATHER_CONFIG } from '../../shared/weatherConfig.js';
 import { ARENA_CONFIG } from '../../shared/arenaConfig.js';
 import { addArenaPlayer, arenaSnapshot, arenaStoneAction, createCrocodileArena, moveArenaPlayer, removeArenaPlayer, restartCrocodileArena, updateArena, type ArenaEvent, type ArenaInstance } from './arenas.js';
+import { SHOP_CONFIG } from './shop.js';
 import { BOWLING_CONFIG, type BowlingSnapshot } from '../../shared/bowlingConfig.js';
 import { BowlingGame, type BowlingEvent } from './bowling.js';
 import { getHouseDoorWorldPosition, getHouseSeat, HOUSE_CONFIG, HOUSE_SEAT_USE_RADIUS, isInsideHouseBounds, isNearAccessCardSpot, isNearMiddlePartition, isNearToiletDoor, type HouseSnapshot } from '../../shared/houseConfig.js';
 import { initializeFileLogging } from './logger.js';
 import { isPlayerEmoji } from '../../shared/emojiReactions.js';
+import { SHOP_SLOTS } from '../../shared/shop.js';
+import { changeTransport, stepTransport } from './transport.js';
+
+const TRANSPORT_ACTIONS = new Set(['transport_summon', 'transport_mount', 'transport_dismount', 'transport_recall']);
+const RIDING_MESSAGES = new Set(['chat', 'speaking', 'player_emoji']);
 
 await initializeFileLogging();
 
@@ -965,6 +971,14 @@ function clearFishing(player: Player): void {
   player.pendingCatch = null;
 }
 
+function syncShopInventory(room: Room, player: Player) {
+  const inventory = persistentData.playerFish(room.id, player.name);
+  inventoryStore.restore(player.id, inventory);
+  if (player.holdingFish && !inventory.items.some((item) => item.catchId === player.holdingFish?.catchId)) clearHeldFish(room, player);
+  if (player.resumeHoldingCatchId && !inventory.items.some((item) => item.catchId === player.resumeHoldingCatchId)) player.resumeHoldingCatchId = null;
+  return inventory;
+}
+
 function clearHeldFish(room: Room, player: Player): void {
   if (!player.holdingFish) return;
   player.holdingFish = null;
@@ -1017,6 +1031,8 @@ function roomSnapshot(room: Room, player: Player) {
     theater: { ...room.theater },
     seatOccupancy: Object.fromEntries(room.seatOccupancy),
     ferrisWheelStartedAt: room.ferrisWheelStartedAt,
+    shop: player.shop,
+    shopConfig: SHOP_CONFIG,
     chickens: chickenSnapshots(room.chickens),
     crocodileScores: [...room.crocodileScores.values()].sort((a, b) => b.count - a.count),
     fastestSlayer: room.fastestSlayer,
@@ -1097,7 +1113,7 @@ function dropPlayerStone(room: Room, player: Player): void {
 
 function startArenaParty(room: Room, party: ArenaParty, now: number): ArenaInstance | null {
   const members = party.memberIds.map((id) => room.players.get(id));
-  if (members.some((player) => !player || player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle')) return null;
+  if (members.some((player) => !player || player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle')) return null;
   const leader = room.players.get(party.leaderId);
   if (!leader || Math.hypot(leader.x - WORLD_CONFIG.crocodilePortal.x, leader.z - WORLD_CONFIG.crocodilePortal.z) > WORLD_CONFIG.crocodilePortal.useRadius) return null;
   const readyMembers = members as Player[];
@@ -1198,13 +1214,20 @@ function publishArenaEvents(room: Room, arena: ArenaInstance, events: ArenaEvent
   for (const event of events) {
     if (event.type === 'monsterDied') {
       for (const owner of participants) {
-        owner.crocodilesSlain += 1;
-        const score = { playerId: owner.id, playerName: owner.name, count: owner.crocodilesSlain };
-        room.crocodileScores.set(owner.id, score);
-        broadcast(room, { type: 'crocodile_score', ...score });
-        void persistentData.recordCrocodileKill(room.id, owner.name).catch((error: unknown) => {
-          console.error('[game-data] Failed to save crocodile kill:', error);
-        });
+        void persistentData.recordCrocodileVictory(room.id, owner.name, arena.encounterId)
+          .then((reward) => {
+            if (!reward) return;
+            owner.crocodilesSlain = reward.count;
+            owner.shop = reward.shop;
+            const score = { playerId: owner.id, playerName: owner.name, count: reward.count };
+            room.crocodileScores.set(owner.id, score);
+            broadcast(room, { type: 'crocodile_score', ...score });
+            send(owner.socket, { type: 'trophy_earned', shop: reward.shop });
+          })
+          .catch((error: unknown) => {
+            console.error('[game-data] Failed to save crocodile victory:', error);
+            send(owner.socket, { type: 'notice', message: 'Could not save the Buaya Trophy.' });
+          });
       }
       const killer = room.players.get(event.playerId);
       if (killer) {
@@ -1309,7 +1332,7 @@ function awardBowlingReward(room: Room, playerId: string, kind: 'first-strike' |
 
 function startBowlingGame(room: Room, members: Player[], now: number, isSolo: boolean): BowlingGame | null {
   if (!members.length || members.length > BOWLING_CONFIG.maxPlayers) return null;
-  if (members.some((player) => player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id)) return null;
+  if (members.some((player) => player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id)) return null;
   const game = new BowlingGame(randomUUID(), members, now, isSolo, isSolo ? members[0].bowlingBestScore : 0);
   bowlingGames.set(game.id, { roomId: room.id, game });
   for (const member of members) {
@@ -1509,7 +1532,9 @@ wss.on('connection', (socket) => {
   socket.on('message', async (raw) => {
     let message: Record<string, unknown>;
     try {
-      message = JSON.parse(raw.toString()) as Record<string, unknown>;
+      const parsed: unknown = JSON.parse(raw.toString());
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid message');
+      message = parsed as Record<string, unknown>;
     } catch {
       send(socket, { type: 'error', message: 'Invalid message.' });
       return;
@@ -1529,15 +1554,28 @@ wss.on('connection', (socket) => {
       }
       const roomId = typeof message.room === 'string' ? message.room.trim() : '';
       const name = typeof message.name === 'string' ? message.name.trim() : '';
-      if (!roomId) {
-        send(socket, { type: 'error', message: 'Enter a room number.' });
+      if (!roomId || roomId.length > 24 || Object.hasOwn(Object.prototype, roomId) || roomId === 'prototype') {
+        send(socket, { type: 'error', message: 'Enter a room name of 1–24 characters.' });
         return;
       }
-      if (name.length < 1 || name.length > 16) {
+      if (name.length < 1 || name.length > 16 || Object.hasOwn(Object.prototype, name.toLowerCase()) || name.toLowerCase() === 'prototype') {
         send(socket, { type: 'error', message: 'Name must be 1–16 characters.' });
         return;
       }
       const resumeToken = typeof message.resumeToken === 'string' ? message.resumeToken : undefined;
+      const ownerKey = typeof message.ownerKey === 'string' ? message.ownerKey : undefined;
+      let ownership: Awaited<ReturnType<PersistentGameDataStore['authorizeSave']>>;
+      try {
+        ownership = await persistentData.authorizeSave(roomId, name, ownerKey, paintingStore.list(roomId, name).length > 0);
+      } catch {
+        send(socket, { type: 'error', message: 'The server could not open your save. Please try again.' });
+        return;
+      }
+      if (memberships.has(socket) || socket.readyState !== WebSocket.OPEN) return;
+      if ('reason' in ownership) {
+        send(socket, { type: 'error', message: ownership.reason });
+        return;
+      }
       const result = rooms.createPlayer(roomId, name, socket, resumeToken);
       if (typeof result === 'string') {
         send(socket, { type: 'error', message: result });
@@ -1550,6 +1588,7 @@ wss.on('connection', (socket) => {
       const fishData = persistentData.playerFish(roomId, player.name);
       player.crocodilesSlain = fishData.crocodilesSlain;
       player.bowlingBestScore = fishData.bowlingBestScore;
+      player.shop = fishData.shop;
       room.crocodileScores.set(player.id, { playerId: player.id, playerName: player.name, count: player.crocodilesSlain });
       inventoryStore.restore(player.id, fishData);
       const inventory = inventoryStore.list(player.id);
@@ -1562,7 +1601,7 @@ wss.on('connection', (socket) => {
         player.holdingPainting = paintingStore.get(roomId, player.name, player.resumeHoldingPaintingId);
         player.resumeHoldingPaintingId = null;
       }
-      send(socket, roomSnapshot(room, player));
+      send(socket, { ...roomSnapshot(room, player), ownerKey: ownership.key });
       send(socket, jukeboxState(room));
       send(socket, { type: 'inventory_sync', items: inventory, totalCaught: inventoryStore.totalCaught(player.id), personalBest: inventoryStore.personalBest(player.id), collection: inventoryStore.collection(player.id) });
       if (player.holdingFish) broadcast(room, { type: 'player_holding', playerId: player.id, fish: player.holdingFish }, socket);
@@ -1570,13 +1609,180 @@ wss.on('connection', (socket) => {
       return;
     }
 
-    if (!membership) {
+    const membershipForAction = memberships.get(socket);
+    if (!membershipForAction) {
       send(socket, { type: 'error', message: 'Join a room first.' });
       return;
     }
-    const player = rooms.getPlayer(membership.roomId, membership.playerId);
-    const room = rooms.getRoom(membership.roomId);
+    const player = rooms.getPlayer(membershipForAction.roomId, membershipForAction.playerId);
+    const room = rooms.getRoom(membershipForAction.roomId);
     if (!player || !room) return;
+
+    if (message.type === 'transport_input') {
+      if (!player.transport?.mounted || typeof message.forward !== 'number' || typeof message.turn !== 'number'
+        || !Number.isFinite(message.forward) || !Number.isFinite(message.turn)) return;
+      player.transportInput = {
+        forward: Math.max(-1, Math.min(1, message.forward)), turn: Math.max(-1, Math.min(1, message.turn)),
+        boost: message.boost === true, brake: message.brake === true, at: Date.now(),
+      };
+      return;
+    }
+    if (typeof message.type === 'string' && TRANSPORT_ACTIONS.has(message.type)) {
+      const error = changeTransport(room, player, message.type, typeof message.itemId === 'string' ? message.itemId : '', Date.now());
+      if (error) send(socket, { type: 'notice', message: error });
+      return;
+    }
+    if (message.type === 'transport_customize') {
+      if (typeof message.itemId !== 'string' || typeof message.color !== 'number' || player.transport?.mounted) return;
+      try {
+        player.shop = await persistentData.customizeTransport(room.id, player.name, message.itemId, message.color, message.favourite === true);
+        if (player.transport?.itemId === message.itemId) player.transport.color = message.color;
+        send(socket, { type: 'shop_equip', shop: player.shop });
+      } catch {
+        send(socket, { type: 'shop_error', message: 'Could not save that transportation preference.' });
+      }
+      return;
+    }
+    if (player.transport?.mounted && (typeof message.type !== 'string' || !RIDING_MESSAGES.has(message.type))) {
+      if (message.type !== 'move') send(socket, { type: 'notice', message: 'Dismount before using this activity.' });
+      return;
+    }
+
+    const atShopStall = () => player.arenaInstanceId === null && player.bowlingInstanceId === null
+      && player.islandOwnerName === null
+      && Math.hypot(player.x - SHOP_CONFIG.stall.x, player.z - SHOP_CONFIG.stall.z) <= SHOP_CONFIG.stall.interactionRadius;
+
+    if (message.type === 'shop_open') {
+      if (!atShopStall()) { send(socket, { type: 'shop_error', message: 'Walk closer to the shop stall.' }); return; }
+      send(socket, { type: 'shop_state', shop: persistentData.playerEconomy(room.id, player.name), config: SHOP_CONFIG, items: inventoryStore.list(player.id), fishPrices: Object.fromEntries(FISH_CONFIG.species.map((species) => [species.id, SHOP_CONFIG.baseValues[species.id] ?? 0])) });
+      return;
+    }
+
+    if (message.type === 'quote_sale' || message.type === 'sell_selected') {
+      if (!atShopStall()) { send(socket, { type: 'shop_error', message: 'Walk closer to the shop stall.' }); return; }
+      const catchIds = message.catchIds;
+      if (!Array.isArray(catchIds) || !catchIds.length || catchIds.length > 500
+        || !catchIds.every((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 100)) {
+        send(socket, { type: 'shop_error', message: 'Choose between 1 and 500 catches.' });
+        return;
+      }
+      try {
+        if (message.type === 'quote_sale') {
+          send(socket, { type: 'sale_quote', quote: persistentData.quoteSale(room.id, player.name, catchIds) });
+          return;
+        }
+        const { coins, scrap, balanceCoins, balanceScrap } = message;
+        if (typeof coins !== 'number' || typeof scrap !== 'number' || typeof balanceCoins !== 'number' || typeof balanceScrap !== 'number') {
+          send(socket, { type: 'shop_error', message: 'Review a sale quote first.' });
+          return;
+        }
+        const { quote, shop } = await persistentData.sellSelected(room.id, player.name, { catchIds, coins, scrap, balance: { coins: balanceCoins, scrap: balanceScrap } });
+        const inventory = syncShopInventory(room, player);
+        player.shop = shop;
+        send(socket, { type: 'shop_sale', result: { soldCount: quote.catchIds.length, gained: quote.coins }, shop, items: inventory.items });
+      } catch (error) {
+        send(socket, { type: 'shop_error', message: error instanceof Error && !(error as NodeJS.ErrnoException).code ? error.message : 'Could not save the sale.' });
+      }
+      return;
+    }
+
+    if (message.type === 'favourite_catch') {
+      if (typeof message.catchId !== 'string' || typeof message.favourite !== 'boolean') return;
+      try {
+        player.shop = await persistentData.setFavourite(room.id, player.name, message.catchId, message.favourite);
+        send(socket, { type: 'shop_equip', shop: player.shop });
+      } catch {
+        send(socket, { type: 'shop_error', message: 'Could not change this catch’s favourite status.' });
+      }
+      return;
+    }
+
+    if (message.type === 'sell_fish') {
+      if (!atShopStall()) { send(socket, { type: 'shop_error', message: 'Walk closer to the shop stall.' }); return; }
+      const species = typeof message.species === 'string' ? message.species : '';
+      const count = message.count;
+      if (count !== 'all' && (typeof count !== 'number' || !Number.isSafeInteger(count) || count <= 0)) {
+        send(socket, { type: 'shop_error', message: 'Choose a positive whole number of catches.' });
+        return;
+      }
+      try {
+        const result = await persistentData.sellFish(room.id, player.name, species, count);
+        const inventory = syncShopInventory(room, player);
+        player.shop = inventory.shop;
+        send(socket, { type: 'shop_sale', result: { soldCount: result.sold, gained: result.gained }, shop: player.shop, items: inventory.items });
+      } catch (error) {
+        send(socket, { type: 'shop_error', message: error instanceof Error && !(error as NodeJS.ErrnoException).code ? error.message : 'Fish could not be sold.' });
+      }
+      return;
+    }
+
+    if (message.type === 'sell_trophy') {
+      if (!atShopStall()) { send(socket, { type: 'shop_error', message: 'Walk closer to the shop stall.' }); return; }
+      const encounterId = typeof message.encounterId === 'string' ? message.encounterId : '';
+      try {
+        const shop = await persistentData.sellTrophy(room.id, player.name, encounterId);
+        if (!shop) { send(socket, { type: 'shop_error', message: 'Buaya Trophy is no longer available.' }); return; }
+        player.shop = shop;
+        send(socket, { type: 'trophy_sold', shop, gained: SHOP_CONFIG.trophyValue });
+      } catch {
+        send(socket, { type: 'shop_error', message: 'Could not save the trophy sale. Please try again.' });
+      }
+      return;
+    }
+
+    if (message.type === 'buy_item') {
+      if (!atShopStall()) { send(socket, { type: 'shop_error', message: 'Walk closer to the shop stall.' }); return; }
+      const itemId = typeof message.itemId === 'string' ? message.itemId : '';
+      try {
+        const result = await persistentData.buyItem(room.id, player.name, itemId);
+        if (!result.ok) { send(socket, { type: 'shop_error', message: result.reason ?? 'Purchase rejected.' }); return; }
+        const inventory = syncShopInventory(room, player);
+        player.shop = result.shop;
+        send(socket, { type: 'shop_purchase', shop: result.shop, items: inventory.items });
+      } catch {
+        send(socket, { type: 'shop_error', message: 'Could not save the purchase. Please try again.' });
+      }
+      return;
+    }
+
+    if (message.type === 'equip') {
+      const slot = SHOP_SLOTS.find((entry) => entry === message.slot);
+      const itemId = message.itemId;
+      if (!slot || (itemId !== null && typeof itemId !== 'string')) { send(socket, { type: 'shop_error', message: 'Choose a valid equipment slot and item.' }); return; }
+      try {
+        const result = await persistentData.equipItem(room.id, player.name, slot, itemId);
+        if (!result.ok) { send(socket, { type: 'shop_error', message: result.reason ?? 'Equipment rejected.' }); return; }
+        player.shop = result.shop;
+        if (slot === 'chair' && !itemId) player.chairSeated = false;
+        broadcast(room, { type: 'equipment_changed', playerId: player.id, equipped: player.shop.equipped, chairSeated: player.chairSeated });
+        send(socket, { type: 'shop_equip', shop: result.shop });
+      } catch {
+        send(socket, { type: 'shop_error', message: 'Could not save that equipment change.' });
+      }
+      return;
+    }
+
+    if (message.type === 'shop_pin') {
+      try {
+        player.shop = await persistentData.pinItem(room.id, player.name, typeof message.itemId === 'string' ? message.itemId : null);
+        send(socket, { type: 'shop_state', shop: player.shop, config: SHOP_CONFIG, items: inventoryStore.list(player.id) });
+      } catch {
+        send(socket, { type: 'shop_error', message: 'Could not save that shopping goal.' });
+      }
+      return;
+    }
+
+    if (message.type === 'shop_toggle_chair') {
+      if (!player.chairSeated && (player.shop.equipped.chair !== 'fishing-chair' || player.fishing !== 'idle'
+        || player.carryingStoneId || player.seatedSeatId || player.ferrisSeatIndex !== null || player.bowlingInstanceId || player.arenaInstanceId || player.inPhotobooth)) {
+        send(socket, { type: 'shop_error', message: 'Equip the fishing chair and stand on clear ground to sit.' });
+        return;
+      }
+      player.chairSeated = !player.chairSeated;
+      broadcast(room, { type: 'equipment_changed', playerId: player.id, equipped: player.shop.equipped, chairSeated: player.chairSeated });
+      send(socket, { type: 'shop_chair', seated: player.chairSeated, shop: player.shop });
+      return;
+    }
 
     if (message.type === 'seat:sit') {
       const seatId = typeof message.seatId === 'string' ? message.seatId : '';
@@ -1984,7 +2190,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'houseEnter') {
-      if (player.inHouse || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle'
+      if (player.inHouse || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle'
         || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
         send(socket, { type: 'notice', message: 'Finish your current activity before entering the house.' });
         return;
@@ -2403,6 +2609,10 @@ wss.on('connection', (socket) => {
         return;
       }
       const safeElapsed = Math.max(elapsed, 0.001);
+      if (player.chairSeated && Math.hypot(x - player.x, z - player.z) > 0.015) {
+        player.chairSeated = false;
+        broadcast(room, { type: 'equipment_changed', playerId: player.id, equipped: player.shop.equipped, chairSeated: false });
+      }
       player.velocityX = (x - player.x) / safeElapsed;
       player.velocityZ = (z - player.z) / safeElapsed;
       player.x = x; player.z = z; player.facing = next.rotY;
@@ -2490,7 +2700,7 @@ wss.on('connection', (socket) => {
         send(socket, { type: 'notice', message: 'Throw the stone first.' });
         return;
       }
-      const painting = paintingStore.get(membership.roomId, player.name, paintingId);
+      const painting = paintingStore.get(room.id, player.name, paintingId);
       if (!painting) {
         send(socket, { type: 'notice', message: 'That painting is no longer in your Backpack.' });
         return;
@@ -2507,7 +2717,7 @@ wss.on('connection', (socket) => {
       const catchId = typeof message.catchId === 'string' ? message.catchId : '';
       if (!catchId || !inventoryStore.list(player.id).some((item) => item.catchId === catchId)) return;
       try {
-        if (!await persistentData.releaseFish(membership.roomId, player.name, catchId)) return;
+        if (!await persistentData.releaseFish(room.id, player.name, catchId)) return;
       } catch (error) {
         console.error('[game-data] Failed to persist fish release:', error);
         send(socket, { type: 'notice', message: 'Could not save that release. Please try again.' });
@@ -2821,6 +3031,7 @@ setInterval(() => {
     updateWeather(room, now);
     let changed = false;
     for (const player of room.players.values()) {
+      stepTransport(room, player, now, 0.05);
       if (player.fishing === 'casting' && player.cast && now >= player.cast.startTime + player.cast.flightSeconds * 1000) {
         player.fishing = 'waiting';
         const baseWait = FISH_CONFIG.bite.minWaitMs + Math.random() * (FISH_CONFIG.bite.maxWaitMs - FISH_CONFIG.bite.minWaitMs);
