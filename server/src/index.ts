@@ -26,6 +26,7 @@ import { ARENA_CONFIG } from '../../shared/arenaConfig.js';
 import { addArenaPlayer, arenaSnapshot, arenaStoneAction, createCrocodileArena, moveArenaPlayer, removeArenaPlayer, restartCrocodileArena, updateArena, type ArenaEvent, type ArenaInstance } from './arenas.js';
 import { BOWLING_CONFIG, type BowlingSnapshot } from '../../shared/bowlingConfig.js';
 import { BowlingGame, type BowlingEvent } from './bowling.js';
+import { getHouseDoorWorldPosition, getHouseSeat, HOUSE_CONFIG, HOUSE_SEAT_USE_RADIUS, isInsideHouseBounds, isNearAccessCardSpot, isNearMiddlePartition, isNearToiletDoor, type HouseSnapshot } from '../../shared/houseConfig.js';
 import { initializeFileLogging } from './logger.js';
 import { isPlayerEmoji } from '../../shared/emojiReactions.js';
 
@@ -1096,7 +1097,7 @@ function dropPlayerStone(room: Room, player: Player): void {
 
 function startArenaParty(room: Room, party: ArenaParty, now: number): ArenaInstance | null {
   const members = party.memberIds.map((id) => room.players.get(id));
-  if (members.some((player) => !player || player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle')) return null;
+  if (members.some((player) => !player || player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle')) return null;
   const leader = room.players.get(party.leaderId);
   if (!leader || Math.hypot(leader.x - WORLD_CONFIG.crocodilePortal.x, leader.z - WORLD_CONFIG.crocodilePortal.z) > WORLD_CONFIG.crocodilePortal.useRadius) return null;
   const readyMembers = members as Player[];
@@ -1133,6 +1134,62 @@ function leaveArena(room: Room, player: Player, now: number, respawned = false):
   const returned = rooms.snapshot(room).find((entry) => entry.id === player.id);
   if (returned) broadcast(room, { type: 'player_joined', player: returned, serverTime: now });
   send(player.socket, { type: 'portalExit', respawned, serverTime: now });
+}
+
+function houseSnapshot(room: Room, now = Date.now()): HouseSnapshot {
+  const players = [...room.players.values()]
+    .filter((entry) => entry.inHouse && entry.disconnectedAt === null)
+    .map((entry) => ({
+      playerId: entry.id,
+      name: entry.name,
+      color: entry.color,
+      x: entry.x,
+      z: entry.z,
+      facing: entry.facing,
+      moving: entry.moving,
+      hasPet: entry.hasPet,
+      seatedSeatId: entry.houseSeatId,
+      hasAccessCard: entry.hasHouseAccessCard,
+    }));
+  return {
+    roomId: room.id,
+    serverTime: now,
+    players,
+    exitDoor: { ...HOUSE_CONFIG.exitDoor },
+    middlePartitionOpen: room.houseMiddlePartitionOpen,
+    toiletDoorOpen: room.houseToiletDoorOpen,
+  };
+}
+
+function broadcastHouseSnapshot(room: Room, now = Date.now(), exclude?: WebSocket): void {
+  const snapshot = houseSnapshot(room, now);
+  if (snapshot.players.length === 0) return;
+  for (const entry of room.players.values()) {
+    if (entry.inHouse && entry.disconnectedAt === null && entry.socket !== exclude) {
+      send(entry.socket, { type: 'houseState', house: snapshot });
+    }
+  }
+}
+
+function leaveHouse(room: Room, player: Player, now: number): void {
+  if (!player.inHouse) return;
+  player.inHouse = false;
+  player.houseSeatId = null;
+  player.hasHouseAccessCard = false;
+  const fallback = getHouseDoorWorldPosition();
+  const returnPosition = player.houseReturnPosition ?? { x: fallback.x, z: fallback.z, facing: fallback.outwardFacing };
+  player.x = returnPosition.x;
+  player.z = returnPosition.z;
+  player.facing = returnPosition.facing;
+  player.houseReturnPosition = null;
+  player.moving = false;
+  player.velocityX = 0;
+  player.velocityZ = 0;
+  player.lastMoveAt = now;
+  broadcastHouseSnapshot(room, now);
+  const returned = rooms.snapshot(room).find((entry) => entry.id === player.id);
+  if (returned) broadcast(room, { type: 'player_joined', player: returned, serverTime: now });
+  send(player.socket, { type: 'houseExit', position: { x: player.x, z: player.z, facing: player.facing }, serverTime: now });
 }
 
 function publishArenaEvents(room: Room, arena: ArenaInstance, events: ArenaEvent[], now: number): void {
@@ -1252,7 +1309,7 @@ function awardBowlingReward(room: Room, playerId: string, kind: 'first-strike' |
 
 function startBowlingGame(room: Room, members: Player[], now: number, isSolo: boolean): BowlingGame | null {
   if (!members.length || members.length > BOWLING_CONFIG.maxPlayers) return null;
-  if (members.some((player) => player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id)) return null;
+  if (members.some((player) => player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id)) return null;
   const game = new BowlingGame(randomUUID(), members, now, isSolo, isSolo ? members[0].bowlingBestScore : 0);
   bowlingGames.set(game.id, { roomId: room.id, game });
   for (const member of members) {
@@ -1524,7 +1581,7 @@ wss.on('connection', (socket) => {
     if (message.type === 'seat:sit') {
       const seatId = typeof message.seatId === 'string' ? message.seatId : '';
       const seat = THEATER_SEATS.find((entry) => entry.id === seatId);
-      if (!seat || player.seatedSeatId || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle' || player.carryingStoneId) return;
+      if (!seat || player.seatedSeatId || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.carryingStoneId) return;
       const distance = Math.hypot(player.x - seat.x, player.z - seat.z);
       if (distance > THEATER_SEAT_INTERACTION_RADIUS || room.seatOccupancy.has(seatId)) return;
       player.seatedSeatId = seatId;
@@ -1629,7 +1686,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'arenaPartyCreate') {
-      if (player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle') {
+      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle') {
         send(socket, { type: 'notice', message: 'Finish your current activity before forming an arena party.' });
         return;
       }
@@ -1765,7 +1822,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'bowlingStartSolo') {
-      if (player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
+      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
         send(socket, { type: 'notice', message: 'Finish your current activity before bowling.' });
         return;
       }
@@ -1782,7 +1839,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'bowlingPartyCreate') {
-      if (player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
+      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
         send(socket, { type: 'notice', message: 'Finish your current activity before forming a bowling party.' });
         return;
       }
@@ -1926,7 +1983,135 @@ wss.on('connection', (socket) => {
       return;
     }
 
-    if ((player.arenaInstanceId || player.bowlingInstanceId) && message.type !== 'chat') return;
+    if (message.type === 'houseEnter') {
+      if (player.inHouse || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle'
+        || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
+        send(socket, { type: 'notice', message: 'Finish your current activity before entering the house.' });
+        return;
+      }
+      const door = getHouseDoorWorldPosition();
+      const distance = Math.hypot(player.x - door.x, player.z - door.z);
+      if (distance > WORLD_CONFIG.house.useRadius) {
+        send(socket, { type: 'notice', message: 'Walk closer to the house door to go inside.' });
+        return;
+      }
+      const now = Date.now();
+      dropPlayerStone(room, player);
+      player.houseReturnPosition = { x: door.x, z: door.z, facing: door.outwardFacing };
+      player.inHouse = true;
+      player.houseSeatId = null;
+      player.x = HOUSE_CONFIG.spawn.x;
+      player.z = HOUSE_CONFIG.spawn.z;
+      player.facing = HOUSE_CONFIG.spawn.facing;
+      player.moving = false;
+      player.velocityX = 0;
+      player.velocityZ = 0;
+      player.lastMoveAt = now;
+      broadcast(room, { type: 'player_left', playerId: player.id }, socket);
+      const snapshot = houseSnapshot(room, now);
+      send(socket, { type: 'houseEnter', house: snapshot });
+      broadcastHouseSnapshot(room, now, socket);
+      return;
+    }
+
+    if (message.type === 'houseMove') {
+      if (!player.inHouse) return;
+      const now = Date.now();
+      const nextX = Number(message.x);
+      const nextZ = Number(message.z);
+      const nextFacing = Number(message.facing);
+      const elapsed = Math.max(0, Math.min((now - player.lastMoveAt) / 1000, 0.5));
+      const maxDist = HOUSE_CONFIG.playerMoveSpeed * elapsed * 1.45 + HOUSE_CONFIG.playerMoveSlack;
+      const valid = Number.isFinite(nextX) && Number.isFinite(nextZ) && Number.isFinite(nextFacing)
+        && isInsideHouseBounds(nextX, nextZ, room.houseMiddlePartitionOpen, room.houseToiletDoorOpen)
+        && Math.hypot(nextX - player.x, nextZ - player.z) <= maxDist;
+      if (!valid) {
+        send(socket, { type: 'houseState', house: houseSnapshot(room, now) });
+        return;
+      }
+      player.x = nextX;
+      player.z = nextZ;
+      player.facing = normalizeRotation(nextFacing);
+      player.moving = Boolean(message.moving);
+      if (player.houseSeatId && Math.hypot(nextX - player.x, nextZ - player.z) >= 0 && player.moving) {
+        player.houseSeatId = null;
+      }
+      player.lastMoveAt = now;
+      return;
+    }
+
+    if (message.type === 'houseSit') {
+      if (!player.inHouse) return;
+      const seatId = typeof message.seatId === 'string' ? message.seatId : '';
+      const seat = getHouseSeat(seatId);
+      if (!seat) return;
+      const occupied = [...room.players.values()].some(
+        (entry) => entry.id !== player.id && entry.inHouse && entry.disconnectedAt === null && entry.houseSeatId === seat.id,
+      );
+      if (occupied) {
+        send(socket, { type: 'notice', message: 'Someone is already sitting in that chair.' });
+        return;
+      }
+      if (Math.hypot(player.x - seat.x, player.z - seat.z) > HOUSE_SEAT_USE_RADIUS + 0.7) return;
+      player.houseSeatId = seat.id;
+      player.x = seat.x;
+      player.z = seat.z;
+      player.facing = seat.facing;
+      player.moving = false;
+      player.lastMoveAt = Date.now();
+      broadcastHouseSnapshot(room, player.lastMoveAt);
+      return;
+    }
+
+    if (message.type === 'houseStand') {
+      if (!player.inHouse || !player.houseSeatId) return;
+      player.houseSeatId = null;
+      player.moving = false;
+      player.lastMoveAt = Date.now();
+      broadcastHouseSnapshot(room, player.lastMoveAt);
+      return;
+    }
+
+    if (message.type === 'houseTogglePartition') {
+      if (!player.inHouse) return;
+      if (!isNearMiddlePartition(player.x, player.z)) return;
+      room.houseMiddlePartitionOpen = !room.houseMiddlePartitionOpen;
+      broadcastHouseSnapshot(room, Date.now());
+      return;
+    }
+
+    if (message.type === 'housePickupCard') {
+      if (!player.inHouse || player.hasHouseAccessCard) return;
+      if (!isNearAccessCardSpot(player.x, player.z)) return;
+      player.hasHouseAccessCard = true;
+      broadcastHouseSnapshot(room, Date.now());
+      send(socket, { type: 'notice', message: 'Picked up Staff Access Card! Tap E at security doors or exit.' });
+      return;
+    }
+
+    if (message.type === 'houseToggleToiletDoor') {
+      if (!player.inHouse) return;
+      if (!isNearToiletDoor(player.x, player.z)) return;
+      if (!player.hasHouseAccessCard) {
+        send(socket, { type: 'notice', message: 'Access Card required! Grab one near the main entrance.' });
+        return;
+      }
+      room.houseToiletDoorOpen = !room.houseToiletDoorOpen;
+      broadcastHouseSnapshot(room, Date.now());
+      return;
+    }
+
+    if (message.type === 'houseLeave') {
+      if (!player.inHouse) return;
+      if (message.fromDoor === true && !player.hasHouseAccessCard) {
+        send(socket, { type: 'notice', message: 'Access Card required to exit through the door! Grab one right beside the entrance.' });
+        return;
+      }
+      leaveHouse(room, player, Date.now());
+      return;
+    }
+
+    if ((player.arenaInstanceId || player.bowlingInstanceId || player.inHouse) && message.type !== 'chat') return;
 
     if (message.type === 'jukebox:enqueue') {
       const videoId = typeof message.videoId === 'string' ? message.videoId : '';
@@ -2564,6 +2749,17 @@ wss.on('connection', (socket) => {
       departing.z = returnPosition.z;
       departing.bowlingReturnPosition = null;
     }
+    if (departing?.inHouse && existingRoom) {
+      departing.inHouse = false;
+      departing.houseSeatId = null;
+      const fallback = getHouseDoorWorldPosition();
+      const returnPosition = departing.houseReturnPosition ?? { x: fallback.x, z: fallback.z, facing: fallback.outwardFacing };
+      departing.x = returnPosition.x;
+      departing.z = returnPosition.z;
+      departing.facing = returnPosition.facing;
+      departing.houseReturnPosition = null;
+      broadcastHouseSnapshot(existingRoom, Date.now(), socket);
+    }
     if (departing?.fishing === 'fighting' && existingRoom) {
       broadcast(existingRoom, { type: 'reel_state', playerId: departing.id, active: false }, socket);
     }
@@ -2792,6 +2988,9 @@ setInterval(() => {
     const events = reference.game.update(now);
     publishBowlingEvents(room, reference.game, events, now);
     broadcastBowlingSnapshot(room, reference.game, now);
+  }
+  for (const room of rooms.all()) {
+    broadcastHouseSnapshot(room, now);
   }
 }, 50);
 

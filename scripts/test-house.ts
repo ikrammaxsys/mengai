@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { WORLD_CONFIG } from '../shared/worldConfig.js';
+import { isInsideHouseCollider as isInsideExteriorHouseCollider, isSafeMovementPosition } from '../shared/movement.js';
+import {
+  clampHousePosition,
+  findNearestHouseSeat,
+  getHouseDoorWorldPosition,
+  HOUSE_CONFIG,
+  HOUSE_SEATS,
+  isInsideHouseBounds,
+  resolveHouseCameraTarget,
+  stepHouseMovement,
+} from '../shared/houseConfig.js';
+
+// Exterior house collider blocks the house footprint, while the front door spot is safely walkable.
+assert.equal(isInsideExteriorHouseCollider(WORLD_CONFIG.house.x, WORLD_CONFIG.house.z), true);
+assert.equal(isSafeMovementPosition(WORLD_CONFIG.house.x, WORLD_CONFIG.house.z), false);
+
+const door = getHouseDoorWorldPosition();
+assert.equal(isInsideExteriorHouseCollider(door.x, door.z, 0.55), false);
+assert.equal(isSafeMovementPosition(door.x, door.z), true);
+
+// Interior spawn (top-left of Room 1), exit door, and all vertical connecting doorways are walkable.
+assert.equal(isInsideHouseBounds(HOUSE_CONFIG.spawn.x, HOUSE_CONFIG.spawn.z), true);
+assert.equal(isInsideHouseBounds(HOUSE_CONFIG.exitDoor.x, HOUSE_CONFIG.exitDoor.z), true);
+assert.equal(isInsideHouseBounds(2.4, -14), true, 'Room 1 <-> Room 2 doorway should be walkable');
+assert.equal(isInsideHouseBounds(-6.7, 6), true, 'Room 2 <-> Room 3 transition should be open');
+assert.equal(isInsideHouseBounds(2, 6), true, 'Room 2 <-> Room 3 should have no dividing wall');
+assert.equal(isInsideHouseBounds(-1.6, -26.4), true, 'Discovery Room doorway should be walkable');
+assert.equal(isInsideHouseBounds(-9.0, -25.8), true, 'Room 1 <-> West corridor doorway should be walkable');
+assert.equal(isInsideHouseBounds(-9.0, -29.4), true, 'Room 1 <-> West Room 1 corridor opening should be walkable');
+assert.equal(isInsideHouseBounds(-10.1, -27.5), false, 'West corridor wall at z = -27.5 should block');
+assert.equal(isInsideHouseBounds(-10.1, -11.4, false, false), false, 'Toilet entrance security door should block when locked');
+assert.equal(isInsideHouseBounds(-10.1, -11.4, false, true), true, 'Toilet entrance security door should allow walking through when unlocked');
+assert.equal(isInsideHouseBounds(-9.0, -12.6), true, 'Turn right into Room 2 after Access Door should be walkable');
+assert.equal(isInsideHouseBounds(-10.1, -14.0), true, 'Go straight north toward Room 1 after Access Door should be walkable');
+assert.equal(isInsideHouseBounds(-15.0, -29.5), true, 'West Room 1 interior should be walkable');
+assert.equal(isInsideHouseBounds(-15.0, -24.8), true, 'West Room 2 interior should be walkable');
+assert.equal(isInsideHouseBounds(-13.8, -18.0), true, 'Meeting Room walkway should be walkable');
+assert.equal(isInsideHouseBounds(-15.4, -15.8), false, 'Meeting Room conference table should block movement');
+assert.equal(isInsideHouseBounds(-15.4, -12.4), true, 'Extended Meeting Room behind sofa should be walkable');
+assert.equal(isInsideHouseBounds(-11.8, -12.7), true, 'Sofa lounge area in front of Meeting Room glass wall should be walkable');
+assert.equal(isInsideHouseBounds(-13.5, -9.2), true, 'Toilet 1 interior should be walkable');
+assert.equal(isInsideHouseBounds(-13.5, -4.7), true, 'Toilet 2 interior should be walkable');
+assert.equal(isInsideHouseBounds(-10.1, -7.5), true, 'North-South Toilet Hallway should be walkable');
+assert.equal(isInsideHouseBounds(-12.0, 2.0), false, 'Area west of lower Room 2 should be outside bounds');
+assert.equal(isInsideHouseBounds(-7.2, 15.6), true, 'Innovation Studio doorway should be walkable');
+assert.equal(isInsideHouseBounds(2.4, 15.6), true, 'Innovation Lab doorway should be walkable');
+
+// Dividing walls, desks, and out-of-bounds positions are blocked.
+assert.equal(isInsideHouseBounds(-4, -14), false, 'Room 1 <-> Room 2 dividing wall should block');
+assert.equal(isInsideHouseBounds(1.0, 19.0, false), false, 'Middle folding glass door should block when closed');
+assert.equal(isInsideHouseBounds(1.0, 19.0, true), true, 'Middle folding glass door should allow walking through when open');
+assert.equal(isInsideHouseBounds(HOUSE_CONFIG.mapBounds.maxX + 1, 0), false);
+assert.equal(isInsideHouseBounds(0, HOUSE_CONFIG.mapBounds.minZ - 1), false);
+assert.equal(isInsideHouseBounds(Number.NaN, 0), false);
+
+// Clamping keeps movement inside the outer office bounds.
+const clamped = clampHousePosition(99, -99);
+assert.ok(clamped.x <= HOUSE_CONFIG.mapBounds.maxX - HOUSE_CONFIG.playerCollisionRadius);
+assert.ok(clamped.z >= HOUSE_CONFIG.mapBounds.minZ + HOUSE_CONFIG.playerCollisionRadius);
+
+// Stepping forward from spawn moves south into Room 1 cleanly.
+const stepped = stepHouseMovement(HOUSE_CONFIG.spawn, 1, 0, 0.1);
+assert.ok(stepped.z > HOUSE_CONFIG.spawn.z);
+assert.equal(isInsideHouseBounds(stepped.x, stepped.z), true);
+
+// Every office chair is registered in HOUSE_SEATS with unique IDs and nearest-seat lookup skips occupied chairs.
+assert.ok(HOUSE_SEATS.length >= 80, `expected all office chairs to be sittable, got ${HOUSE_SEATS.length}`);
+const seatIds = new Set(HOUSE_SEATS.map((seat) => seat.id));
+assert.equal(seatIds.size, HOUSE_SEATS.length, 'seat IDs must be unique');
+const firstSeat = HOUSE_SEATS[0];
+assert.equal(findNearestHouseSeat(firstSeat.x, firstSeat.z)?.id, firstSeat.id);
+assert.notEqual(findNearestHouseSeat(firstSeat.x, firstSeat.z, new Set([firstSeat.id]))?.id, firstSeat.id);
+
+// Spring-arm camera stops in front of hallway walls so the player is never occluded when turning sideways.
+const hallwayCam = resolveHouseCameraTarget(-10.1, -8.5, Math.PI / 2, 5.2, false, true);
+assert.ok(hallwayCam.x >= -11.2, `camera must stay inside toilet hallway, got x=${hallwayCam.x}`);
+assert.ok(hallwayCam.distance < 1.5, `camera should pull in close to hallway wall, got dist=${hallwayCam.distance}`);
+
+console.log('House office checks passed.');

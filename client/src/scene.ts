@@ -198,6 +198,7 @@ export class GameScene {
     portalLight.position.set(0, 1.6, 0); this.crocodilePortal.add(portalLight);
     this.scene.add(this.crocodilePortal);
     this.buildBowlingAlley();
+    this.buildHouse();
     const ground = new THREE.Mesh(new THREE.CylinderGeometry(WORLD_CONFIG.groundRadius - 1, WORLD_CONFIG.groundRadius, 1.2, 20), this.material('#7fbd83'));
     ground.position.y = -0.62; ground.receiveShadow = true; ground.castShadow = true; this.island.add(ground);
     const top = new THREE.Mesh(new THREE.CircleGeometry(WORLD_CONFIG.grassRadius, 20), this.material('#a7d38e'));
@@ -239,6 +240,117 @@ export class GameScene {
     this.buildJukebox();
     this.buildTheaterScreen();
     this.buildTheaterSeats();
+  }
+
+  private buildHouse(): void {
+    const house = WORLD_CONFIG.house;
+    const group = new THREE.Group();
+    group.position.set(house.x, 0, house.z);
+    group.rotation.y = house.rotationY;
+
+    // Stone foundation
+    const foundation = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.24, 3.7), this.material('#8b867b'));
+    foundation.position.y = 0.12;
+    foundation.receiveShadow = true;
+    foundation.castShadow = true;
+    group.add(foundation);
+
+    // Cottage walls
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.45, 3.4), this.material('#f3e7cf'));
+    walls.position.y = 1.46;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    group.add(walls);
+
+    // Timber corner posts
+    const timberMat = this.material('#7a5338');
+    for (const sx of [-2.08, 2.08]) {
+      for (const sz of [-1.68, 1.68]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.5, 0.18), timberMat);
+        post.position.set(sx, 1.46, sz);
+        post.castShadow = true;
+        group.add(post);
+      }
+    }
+
+    // Pitched low-poly hip roof
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(3.45, 1.85, 4), this.material('#c4654a'));
+    roof.position.y = 3.56;
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.06, 1, 0.9);
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    group.add(roof);
+
+    // Chimney
+    const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.35, 0.55), this.material('#8e6456'));
+    chimney.position.set(1.15, 3.65, -0.65);
+    chimney.castShadow = true;
+    group.add(chimney);
+    const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.68), this.material('#6a4b41'));
+    chimneyCap.position.set(1.15, 4.35, -0.65);
+    group.add(chimneyCap);
+
+    // Front door frame & wooden door (+Z face)
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(1.18, 1.92, 0.14), this.material('#5c3d28'));
+    doorFrame.position.set(0, 1.18, 1.71);
+    group.add(doorFrame);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.96, 1.76, 0.12), this.material('#8f5c39'));
+    door.position.set(0, 1.12, 1.75);
+    group.add(door);
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), this.material('#e6c267'));
+    knob.position.set(0.32, 1.05, 1.83);
+    group.add(knob);
+
+    // Porch step & welcome mat
+    const step = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.16, 0.85), this.material('#9e8f77'));
+    step.position.set(0, 0.08, 2.15);
+    step.receiveShadow = true;
+    group.add(step);
+    const mat = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.04, 0.55), this.material('#c7834e'));
+    mat.position.set(0, 0.18, 2.18);
+    group.add(mat);
+
+    // Glowing porch lantern
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: '#ffe5a3',
+      emissive: '#ffb84d',
+      emissiveIntensity: 1.5,
+      roughness: 0.3,
+      flatShading: true,
+    });
+    const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.18), lanternMat);
+    lantern.position.set(0.76, 1.85, 1.86);
+    group.add(lantern);
+    const porchLight = new THREE.PointLight('#ffcf7a', 1.4, 8, 2);
+    porchLight.position.set(0.76, 1.85, 2.2);
+    group.add(porchLight);
+
+    // Warm glowing windows
+    const windowGlassMat = new THREE.MeshStandardMaterial({
+      color: '#fff1c4',
+      emissive: '#f5be63',
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+      flatShading: true,
+    });
+    const addWindow = (wx: number, wy: number, wz: number, rotY = 0) => {
+      const winGroup = new THREE.Group();
+      winGroup.position.set(wx, wy, wz);
+      winGroup.rotation.y = rotY;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.82, 0.1), timberMat);
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.64, 0.12), windowGlassMat);
+      const sill = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.09, 0.2), timberMat);
+      sill.position.set(0, -0.43, 0.04);
+      winGroup.add(frame, glass, sill);
+      group.add(winGroup);
+    };
+    addWindow(-1.3, 1.55, 1.72, 0);
+    addWindow(1.3, 1.55, 1.72, 0);
+    addWindow(-2.12, 1.55, 0, -Math.PI / 2);
+    addWindow(2.12, 1.55, 0, Math.PI / 2);
+
+    this.scene.add(group);
   }
 
   private buildBowlingAlley(): void {

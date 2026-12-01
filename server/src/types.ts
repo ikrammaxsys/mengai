@@ -113,6 +113,10 @@ export interface Player {
   bowlingInstanceId: string | null;
   bowlingReturnPosition: { x: number; z: number } | null;
   bowlingBestScore: number;
+  inHouse: boolean;
+  houseSeatId: string | null;
+  hasHouseAccessCard: boolean;
+  houseReturnPosition: { x: number; z: number; facing: number } | null;
   islandOwnerName: string | null;
   islandReturnPosition: { x: number; z: number } | null;
   inPhotobooth: boolean;
@@ -164,6 +168,8 @@ export interface Room {
   theater: TheaterRoomState;
   seatOccupancy: Map<string, string>;
   ferrisWheelStartedAt: number;
+  houseMiddlePartitionOpen: boolean;
+  houseToiletDoorOpen: boolean;
   islandVisitorSettings: Map<string, unknown>;
 }
 

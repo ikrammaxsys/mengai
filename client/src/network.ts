@@ -4,6 +4,7 @@ import type { WeatherSnapshot, WeatherType } from '../../shared/weatherConfig';
 import type { ChickenSnapshot } from '../../shared/chickenConfig';
 import type { ArenaSnapshot } from '../../shared/arenaConfig';
 import type { BowlingSnapshot } from '../../shared/bowlingConfig';
+import type { HouseSnapshot } from '../../shared/houseConfig';
 import type { SavedPainting } from '../../shared/painting';
 
 export type FishingState = 'idle' | 'casting' | 'waiting' | 'bite' | 'fighting' | 'reeling';
@@ -264,6 +265,9 @@ type Handlers = {
   monsterDied: () => void;
   playerDied: (respawnAt: number) => void;
   portalExited: (respawned: boolean) => void;
+  houseEntered: (house: HouseSnapshot) => void;
+  houseState: (house: HouseSnapshot) => void;
+  houseExited: (position: { x: number; z: number; facing: number }) => void;
   bowlingEntered: (game: BowlingSnapshot) => void;
   bowlingState: (game: BowlingSnapshot) => void;
   bowlingPartyState: (party: BowlingPartyState) => void;
@@ -437,6 +441,9 @@ export class Network {
         case 'monsterDied': this.handlers.monsterDied(); break;
         case 'playerDied': this.handlers.playerDied(Number(message.respawnAt)); break;
         case 'portalExit': this.handlers.portalExited(Boolean(message.respawned)); break;
+        case 'houseEnter': this.handlers.houseEntered(message.house as HouseSnapshot); break;
+        case 'houseState': this.handlers.houseState(message.house as HouseSnapshot); break;
+        case 'houseExit': this.handlers.houseExited((message.position as { x: number; z: number; facing: number }) ?? { x: 0, z: 0, facing: 0 }); break;
         case 'bowlingEnter': this.handlers.bowlingEntered(message.game as BowlingSnapshot); break;
         case 'bowlingState': this.handlers.bowlingState(message.game as BowlingSnapshot); break;
         case 'bowlingPartyState': this.handlers.bowlingPartyState(message as unknown as BowlingPartyState); break;
@@ -599,6 +606,14 @@ export class Network {
   arenaStoneAction(): void { this.send({ type: 'arenaStoneAction' }); }
   leaveArena(): void { this.send({ type: 'arenaLeave' }); }
   restartArena(): void { this.send({ type: 'arenaRestart' }); }
+  enterHouse(): void { this.send({ type: 'houseEnter' }); }
+  moveHouse(x: number, z: number, facing: number, moving: boolean): void { this.send({ type: 'houseMove', x, z, facing, moving }); }
+  sitHouseSeat(seatId: string): void { this.send({ type: 'houseSit', seatId }); }
+  standHouseSeat(): void { this.send({ type: 'houseStand' }); }
+  toggleHousePartition(): void { this.send({ type: 'houseTogglePartition' }); }
+  pickupHouseCard(): void { this.send({ type: 'housePickupCard' }); }
+  toggleHouseToiletDoor(): void { this.send({ type: 'houseToggleToiletDoor' }); }
+  leaveHouse(fromDoor = false): void { this.send({ type: 'houseLeave', fromDoor }); }
   startBowlingSolo(): void { this.send({ type: 'bowlingStartSolo' }); }
   createBowlingParty(): void { this.send({ type: 'bowlingPartyCreate' }); }
   inviteBowlingPartyPlayer(playerId: string): void { this.send({ type: 'bowlingPartyInvite', playerId }); }

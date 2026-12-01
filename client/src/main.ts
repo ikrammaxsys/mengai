@@ -6,6 +6,7 @@ import { FishViewer } from './fishViewer';
 import type { SavedPainting } from '../../shared/painting';
 import { Minimap } from './minimap';
 import { ArenaView } from './arenaView';
+import { HouseView } from './houseView';
 import { BowlingNet } from './bowlingNet';
 import { BowlingMode } from './bowlingMode';
 import { Photobooth, PHOTOBOOTH_CONFIG } from './photobooth';
@@ -13,6 +14,7 @@ import { FISH_CONFIG, reelParametersForDifficulty, type FishSpeciesId, type Reel
 import { ReelGame } from './reelGame';
 import { MOVEMENT_RULES, stepMovement } from '../../shared/movement';
 import { ARENA_CONFIG, type ArenaSnapshot } from '../../shared/arenaConfig';
+import { getHouseDoorWorldPosition, HOUSE_CONFIG, type HouseSnapshot } from '../../shared/houseConfig';
 import { WORLD_CONFIG } from '../../shared/worldConfig';
 import { isWeatherType, WEATHER_CONFIG, type WeatherSnapshot, type WeatherType } from '../../shared/weatherConfig';
 import { VoiceClient, type VoiceConnectionStatus } from './voice';
@@ -95,6 +97,8 @@ const arenaPartyLeaveButton = document.querySelector<HTMLButtonElement>('#arena-
 const arenaPartyInvites = document.querySelector<HTMLElement>('#arena-party-invites')!;
 const arenaPartyInvitesList = document.querySelector<HTMLElement>('#arena-party-invites-list')!;
 const arenaOverlay = document.querySelector<HTMLElement>('#arena-overlay')!;
+const houseOverlay = document.querySelector<HTMLElement>('#house-overlay')!;
+const housePrompt = document.querySelector<HTMLButtonElement>('#house-prompt')!;
 const arenaVictoryPanel = document.querySelector<HTMLElement>('#arena-victory')!;
 const arenaDefeatedPanel = document.querySelector<HTMLElement>('#arena-defeated')!;
 const bowlingResultsPanel = document.querySelector<HTMLElement>('#bowling-results')!;
@@ -350,8 +354,10 @@ let reconnectDeadline = 0;
 let reconnectAttempt = 0;
 let reconnecting = false;
 let arenaMode = false;
+let houseMode = false;
 let portalPromptDismissedUntilExit = false;
 let lastArenaMoveAt = 0;
+let lastHouseMoveAt = 0;
 let lastFerrisRiding = false;
 let firstPersonView = false;
 let selfId = '';
@@ -362,6 +368,12 @@ const roomPlayers = new Map<string, PlayerSnapshot>();
 const arenaView = new ArenaView(arenaOverlay, {
   leave: () => network.leaveArena(),
   restart: () => network.restartArena(),
+});
+const houseView = new HouseView(houseOverlay, {
+  leave: () => network.leaveHouse(),
+});
+housePrompt.addEventListener('click', () => {
+  if (joined && !houseMode && !arenaMode && !bowlingMode.isActive && isNearHouseDoor()) network.enterHouse();
 });
 let bowlingNet: BowlingNet | null = null;
 const bowlingMode = new BowlingMode({
@@ -704,6 +716,36 @@ function exitCrocodileArena(respawned: boolean): void {
   if (respawned) showToast('You have respawned by the portal.');
 }
 
+function isNearHouseDoor(): boolean {
+  const position = scene.getPosition();
+  const door = getHouseDoorWorldPosition();
+  return Math.hypot(position.x - door.x, position.z - door.z) <= WORLD_CONFIG.house.useRadius;
+}
+
+function enterHouseMap(snapshot: HouseSnapshot): void {
+  houseMode = true;
+  theater.setOccluded(true);
+  jukebox.close();
+  housePrompt.classList.add('hidden');
+  portalPrompt.classList.add('hidden');
+  cancelMouseTurn();
+  keys.clear();
+  setOpenSidePanel(null);
+  if (isPhotoboothMode) exitPhotobooth();
+  lastHouseMoveAt = 0;
+  appRoot.classList.add('in-house');
+  houseView.enter(snapshot, selfId);
+}
+
+function exitHouseMap(position?: { x: number; z: number; facing: number }): void {
+  houseMode = false;
+  theater.setOccluded(false);
+  houseView.close();
+  appRoot.classList.remove('in-house');
+  keys.clear();
+  if (position) scene.setLocalMotion(position.x, position.z, position.facing);
+}
+
 function enterBowlingLane(game: import('../../shared/bowlingConfig').BowlingSnapshot): void {
   arenaMode = false;
   arenaView.close();
@@ -864,7 +906,7 @@ function updatePortalPrompt(): void {
 function hasForwardInput(): boolean { return input.hasForwardInput; }
 
 function togglePaintingMode(): void {
-  if (!joined || arenaMode || bowlingMode.isActive || reelGame || scene.fishingState() !== 'idle'
+  if (!joined || arenaMode || houseMode || bowlingMode.isActive || reelGame || scene.fishingState() !== 'idle'
     || isPhotoboothMode || jukebox.isOpen || theater.isFocused || theater.isMenuOpen
     || scene.seatedSeatId || scene.isFerrisRiding) {
     showToast('You cannot open the easel right now.');
@@ -897,6 +939,18 @@ function performPrimaryAction(): void {
     else network.arenaStoneAction();
     return;
   }
+  if (houseMode) {
+    if (houseView.isSeated()) { network.standHouseSeat(); return; }
+    if (houseView.isNearAccessCard()) { network.pickupHouseCard(); return; }
+    if (houseView.isNearExit()) network.leaveHouse(true);
+    else if (houseView.isNearToiletDoor()) network.toggleHouseToiletDoor();
+    else if (houseView.isNearMiddlePartition()) network.toggleHousePartition();
+    else {
+      const seatId = houseView.nearbySeatId();
+      if (seatId) network.sitHouseSeat(seatId);
+    }
+    return;
+  }
   if (scene.fishingState() !== 'idle') return;
   if (scene.carryingStoneId(selfId)) { network.throwStone(); return; }
   const stoneId = scene.nearbyStoneId(selfId);
@@ -911,6 +965,7 @@ function performPrimaryAction(): void {
   if (seatId && !scene.isSeatOccupied(seatId)) { network.sitAtSeat(seatId); return; }
   if (isNearFerris() && scene.ferrisBoardingReady) { network.boardFerrisWheel(); return; }
   if (isNearJukebox()) { openJukebox(); return; }
+  if (isNearHouseDoor()) { network.enterHouse(); return; }
   if (isNearPhotobooth()) { enterPhotobooth(); return; }
   if (theater.isNearby) { theater.openMenu(); return; }
   if (!portalPrompt.classList.contains('hidden')) requestPortalEntry();
@@ -921,7 +976,7 @@ function performPrimaryAction(): void {
 function performSecondaryAction(): void {
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (reelGame) { reelGame.setHeld(true); return; }
-  if (arenaMode || bowlingMode.isActive) return;
+  if (arenaMode || houseMode || bowlingMode.isActive) return;
   const state = scene.fishingState();
   if (state === 'idle') {
     if (scene.carryingStoneId(selfId)) { showToast('Put the stone down first (Throw).'); return; }
@@ -953,13 +1008,14 @@ function handleTouchActionRelease(action: InputAction): void {
   if (reelGame) reelGame.setHeld(false);
 }
 
-type TouchUiMode = 'world' | 'arena' | 'bowling';
+type TouchUiMode = 'world' | 'arena' | 'bowling' | 'house';
 let isPageHidden = false;
 let lastTouchLabelSync = 0;
 let qualityPreference: QualityPreference = mobileSettings.quality;
 
 function touchControlMode(): TouchUiMode {
   if (arenaMode) return 'arena';
+  if (houseMode) return 'house';
   if (bowlingMode.isActive) return 'bowling';
   return 'world';
 }
@@ -967,6 +1023,22 @@ function touchControlMode(): TouchUiMode {
 function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: string } {
   if (mode === 'bowling') return { primary: bowlingMode.isCharging ? 'Release' : 'Throw', secondary: '' };
   if (mode === 'arena') return { primary: arenaView.isNearExit() ? 'Leave' : 'Stone', secondary: '' };
+  if (mode === 'house') {
+    const primary = houseView.isSeated()
+      ? 'Stand'
+      : houseView.isNearAccessCard()
+        ? 'Card'
+        : houseView.isNearExit()
+          ? 'Exit'
+          : houseView.isNearToiletDoor()
+            ? (houseView.isToiletDoorOpen() ? 'Close' : 'Tap Card')
+            : houseView.isNearMiddlePartition()
+              ? (houseView.isMiddlePartitionOpen() ? 'Close' : 'Open')
+              : houseView.nearbySeatId()
+                ? 'Sit'
+                : '';
+    return { primary, secondary: '' };
+  }
   if (reelGame) return { primary: 'Reel', secondary: 'Lift' };
   const fishing = scene.fishingState();
   const secondary = fishing === 'bite' ? 'Reel' : fishing === 'casting' || fishing === 'waiting' ? 'Stop' : 'Cast';
@@ -978,6 +1050,7 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
     else if (scene.nearbySeatId()) primary = 'Sit';
     else if (isNearFerris() && scene.ferrisBoardingReady) primary = 'Board';
     else if (isNearJukebox()) primary = 'Jukebox';
+    else if (isNearHouseDoor()) primary = 'Enter';
     else if (isNearPhotobooth()) primary = 'Photo';
     else if (theater.isNearby) primary = 'Theater';
   }
@@ -1047,7 +1120,7 @@ function syncTouchUi(): void {
   const now = performance.now();
   if (now - lastTouchLabelSync < 120) return;
   lastTouchLabelSync = now;
-  touchControls.setMode(mode);
+  touchControls.setMode(mode === 'house' ? 'arena' : mode);
   const labels = touchControlLabels(mode);
   touchControls.setLabels(labels.primary, labels.secondary);
 }
@@ -1984,6 +2057,9 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       arenaMode = false;
       appRoot.classList.remove('in-arena');
       arenaView.close();
+      houseMode = false;
+      appRoot.classList.remove('in-house');
+      houseView.close();
       if (bowlingMode.isActive) bowlingMode.handleExit('reconnect');
       appRoot.classList.remove('in-bowling');
       currentArenaParty = null;
@@ -2213,6 +2289,9 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     monsterDied: () => arenaView.monsterDied(),
     playerDied: () => arenaView.playerDied(),
     portalExited: (respawned) => exitCrocodileArena(respawned),
+    houseEntered: (house) => enterHouseMap(house),
+    houseState: (house) => houseView.receive(house),
+    houseExited: (position) => exitHouseMap(position),
     bowlingEntered: (game) => enterBowlingLane(game),
     bowlingState: (game) => bowlingMode.receive(game),
     bowlingPartyState: (party) => bowlingMode.handlePartyState(party),
@@ -2237,6 +2316,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       bowlingMode.setNetwork(null);
       bowlingMode.clearSocial();
       appRoot.classList.remove('in-bowling');
+      if (houseMode) exitHouseMap();
       currentArenaParty = null;
       incomingArenaInvites.clear();
       renderArenaParty();
@@ -2608,6 +2688,59 @@ window.addEventListener('keydown', (event) => {
     interactWithFerris();
     return;
   }
+  if (houseMode) {
+    if (event.key === 'Enter' && joined && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+      event.preventDefault();
+      if (chatPanel.classList.contains('hidden')) setChatOpen(true);
+      chatInput.focus();
+      return;
+    }
+    if (key === 'e' && joined && !event.repeat) {
+      if (houseView.isSeated()) {
+        event.preventDefault();
+        network.standHouseSeat();
+        return;
+      }
+      if (houseView.isNearAccessCard()) {
+        event.preventDefault();
+        network.pickupHouseCard();
+        return;
+      }
+      if (houseView.isNearExit()) {
+        event.preventDefault();
+        network.leaveHouse(true);
+        return;
+      }
+      if (houseView.isNearToiletDoor()) {
+        event.preventDefault();
+        network.toggleHouseToiletDoor();
+        return;
+      }
+      if (houseView.isNearMiddlePartition()) {
+        event.preventDefault();
+        network.toggleHousePartition();
+        return;
+      }
+      const seatId = houseView.nearbySeatId();
+      if (seatId) {
+        event.preventDefault();
+        network.sitHouseSeat(seatId);
+        return;
+      }
+    }
+    if (['w', 'a', 's', 'd'].includes(key)) {
+      event.preventDefault();
+      if (!event.repeat) keys.add(key);
+      return;
+    }
+    if (event.key === ' ' || event.key.startsWith('Arrow')) event.preventDefault();
+    return;
+  }
+  if (key === 'e' && joined && !event.repeat && !arenaMode && !bowlingMode.isActive && isNearHouseDoor()) {
+    event.preventDefault();
+    network.enterHouse();
+    return;
+  }
   if (key === 'e' && joined && !event.repeat && theater.isNearby) {
     event.preventDefault();
     theater.openMenu();
@@ -2808,7 +2941,24 @@ function animate(now: number): void {
     drawReel(snapshot);
     if (reelGame.result !== 'active') finishReel(reelGame.result === 'success');
   }
-  if (joined && !arenaMode && !inBowling) scene.stepCorrection(delta);
+  if (joined && !arenaMode && !houseMode && !inBowling) scene.stepCorrection(delta);
+  if (joined && houseMode && !reelGame) {
+    const forward = input.forward;
+    const stickTurn = input.turn;
+    let turn = stickTurn;
+    if (stickTurn === 0 && mouseTurnRemaining !== 0 && delta > 0) {
+      const maxTurn = HOUSE_CONFIG.playerTurnRate * delta * 1.35;
+      const lookStep = Math.max(-maxTurn, Math.min(maxTurn, mouseTurnRemaining));
+      mouseTurnRemaining -= lookStep;
+      turn = lookStep / (HOUSE_CONFIG.playerTurnRate * delta);
+    } else if (stickTurn !== 0) mouseTurnRemaining = 0;
+    const pose = houseView.move(forward, turn, delta);
+    if (pose?.stoodUp) network.standHouseSeat();
+    if (pose && now - lastHouseMoveAt >= HOUSE_CONFIG.snapshotIntervalMs) {
+      network.moveHouse(pose.x, pose.z, pose.facing, pose.moving);
+      lastHouseMoveAt = now;
+    }
+  }
   if (joined && arenaMode && !reelGame) {
     const forward = input.forward;
     const stickTurn = input.turn;
@@ -2825,7 +2975,7 @@ function animate(now: number): void {
       lastArenaMoveAt = now;
     }
   }
-  if (joined && !paintingController.isActive() && !arenaMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {
+  if (joined && !paintingController.isActive() && !arenaMode && !houseMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {
     const forward = input.forward;
     const stickTurn = input.turn;
     let turn = stickTurn;
@@ -2839,17 +2989,18 @@ function animate(now: number): void {
     const next = stepMovement({ x: position.x, z: position.z, rotY: scene.localFacing() }, forward, turn, delta);
     scene.setLocalMotion(next.x, next.z, next.rotY);
   }
-  if (joined && !arenaMode && !inBowling && now - lastMinimapRenderAt >= 66) {
+  if (joined && !arenaMode && !houseMode && !inBowling && now - lastMinimapRenderAt >= 66) {
     lastMinimapRenderAt = now;
     minimap.render(now, scene.mapPlayers());
   }
   if (joined) {
     voice.updateSpatialAudio(scene.mapPlayers(), selfId, now);
-    if (arenaMode || inBowling) {
+    if (arenaMode || houseMode || inBowling) {
       theater.setNearby(false);
       seatPrompt.classList.add('hidden');
       photoboothPrompt.classList.add('hidden');
       jukeboxPrompt.classList.add('hidden');
+      housePrompt.classList.add('hidden');
       fishPrompt.classList.add('hidden');
       portalPrompt.classList.add('hidden');
     } else {
@@ -2883,6 +3034,10 @@ function animate(now: number): void {
       photoboothEnter.disabled = !nearPhotobooth;
       const nearJukebox = !isPhotoboothMode && !jukebox.isOpen && isNearJukebox();
       jukeboxPrompt.classList.toggle('hidden', !nearJukebox);
+      const nearHouse = !isPhotoboothMode && !jukebox.isOpen && !reelGame && fishing === 'idle' && !theater.isFocused && !theater.isMenuOpen && isNearHouseDoor();
+      housePrompt.classList.toggle('hidden', !nearHouse);
+      const houseLabel = housePrompt.querySelector('span');
+      if (houseLabel) houseLabel.textContent = touchUiActive ? 'Tap to enter House' : 'Press E to enter House';
       const position = scene.getPosition();
       jukebox.setDistance(Math.hypot(position.x - WORLD_CONFIG.jukebox.x, position.z - WORLD_CONFIG.jukebox.z));
       syncMusicDuck();
@@ -2897,19 +3052,21 @@ function animate(now: number): void {
     theater.setNearby(false);
     photoboothPrompt.classList.add('hidden');
     jukeboxPrompt.classList.add('hidden');
+    housePrompt.classList.add('hidden');
     ferrisPrompt.classList.add('hidden');
     photoboothEnter.disabled = true;
     portalPrompt.classList.add('hidden');
     bowlingMode.updateProximity(scene.getPosition(), false);
   }
   catchPopup.classList.toggle('hidden', !fishArt.render(now));
-  scene.setLocalDanceBlocked(arenaMode || inBowling || isPhotoboothMode || theater.isFocused || theater.isMenuOpen || jukebox.isOpen || reelGame !== null
+  scene.setLocalDanceBlocked(arenaMode || houseMode || inBowling || isPhotoboothMode || theater.isFocused || theater.isMenuOpen || jukebox.isOpen || reelGame !== null
     || !chatPanel.classList.contains('hidden') || !backpackPanel.classList.contains('hidden') || !leaderboardPanel.classList.contains('hidden')
     || !fishViewerRoot.classList.contains('hidden') || !catchPopup.classList.contains('hidden') || !expandedMap.classList.contains('hidden')
     || !voicePanel.classList.contains('hidden') || !musicPanel.classList.contains('hidden') || !arenaPartyPanel.classList.contains('hidden')
     || !whatsNew.classList.contains('hidden'));
   if (inBowling) bowlingMode.render(Date.now() + serverClockOffset, delta);
   else if (arenaMode) arenaView.render(Date.now() + serverClockOffset, delta);
+  else if (houseMode) houseView.render(Date.now() + serverClockOffset, delta);
   else scene.render(delta);
   syncTouchUi();
   input.endFrame();

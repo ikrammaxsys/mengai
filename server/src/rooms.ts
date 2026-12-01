@@ -4,6 +4,7 @@ import { FISH_CONFIG } from '../../shared/fishConfig.js';
 import { createWeatherSnapshot } from '../../shared/weatherConfig.js';
 import { createChickenFlock } from './chickens.js';
 import { WORLD_CONFIG } from '../../shared/worldConfig.js';
+import { getHouseDoorWorldPosition } from '../../shared/houseConfig.js';
 
 const COLORS = ['#f07853', '#5c9ee8', '#e6b84b', '#a978d1', '#4cb89b', '#e37eae', '#7eb653', '#e08a43'];
 export const RESUME_GRACE_MS = 20_000;
@@ -19,7 +20,7 @@ export class Rooms {
          state: 'ground' as const, carriedBy: null, flight: null, chickenHitId: null, respawnAt: null,
        }]));
        const createdAt = Date.now();
-        room = { id: roomId, players: new Map(), leaderboard: [], personalBests: new Map(), fishingProfiles: new Map(), stones, campfireCooking: null, campfireReserved: false, weather: createWeatherSnapshot('clear', createdAt), chickens: createChickenFlock(createdAt), crocodileScores: new Map(), fastestSlayer: null, jukebox: { current: null, queue: [], skipVotes: new Set(), emptySince: null }, theater: { currentPresenterId: null, presenterName: null, mode: 'none', pdfUrl: null, currentPage: 1, freeBrowse: false }, seatOccupancy: new Map(), ferrisWheelStartedAt: createdAt, islandVisitorSettings: new Map() };
+        room = { id: roomId, players: new Map(), leaderboard: [], personalBests: new Map(), fishingProfiles: new Map(), stones, campfireCooking: null, campfireReserved: false, weather: createWeatherSnapshot('clear', createdAt), chickens: createChickenFlock(createdAt), crocodileScores: new Map(), fastestSlayer: null, jukebox: { current: null, queue: [], skipVotes: new Set(), emptySince: null }, theater: { currentPresenterId: null, presenterName: null, mode: 'none', pdfUrl: null, currentPage: 1, freeBrowse: false }, seatOccupancy: new Map(), ferrisWheelStartedAt: createdAt, houseMiddlePartitionOpen: false, houseToiletDoorOpen: false, islandVisitorSettings: new Map() };
        this.rooms.set(roomId, room);
     } else if (room.players.size === 0) room.weather = createWeatherSnapshot('clear', Date.now());
     if (room.players.size === 0 && room.jukebox.emptySince !== null) {
@@ -49,6 +50,17 @@ export class Rooms {
             existing.x = returnPosition.x;
             existing.z = returnPosition.z;
             existing.bowlingReturnPosition = null;
+          }
+          if (existing.inHouse) {
+            existing.inHouse = false;
+            existing.houseSeatId = null;
+            existing.hasHouseAccessCard = false;
+            const fallback = getHouseDoorWorldPosition();
+            const returnPosition = existing.houseReturnPosition ?? { x: fallback.x, z: fallback.z, facing: fallback.outwardFacing };
+            existing.x = returnPosition.x;
+            existing.z = returnPosition.z;
+            existing.facing = returnPosition.facing;
+            existing.houseReturnPosition = null;
           }
         existing.lastMoveSeq = 0;
         existing.lastMoveAt = now;
@@ -99,6 +111,10 @@ export class Rooms {
       bowlingInstanceId: null,
       bowlingReturnPosition: null,
       bowlingBestScore: 0,
+      inHouse: false,
+      houseSeatId: null,
+      hasHouseAccessCard: false,
+      houseReturnPosition: null,
       islandOwnerName: null,
       islandReturnPosition: null,
       inPhotobooth: false,
@@ -186,7 +202,7 @@ export class Rooms {
   }
 
   snapshot(room: Room, includeHoldingFish = true, includeSpeaking = true, includeHoldingPainting = includeHoldingFish): PlayerSnapshot[] {
-    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && player.islandOwnerName === null)    .map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking }) => ({
+    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && !player.inHouse && player.islandOwnerName === null)    .map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking }) => ({
       id, name, color, x, z, facing, fishing, cast, carryingStoneId,
       inPhotobooth,
       painting,

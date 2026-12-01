@@ -129,6 +129,12 @@ export class Minimap {
     context.strokeStyle = '#70e8df'; context.lineWidth = 1.5; context.strokeRect(bowling.x - 5, bowling.y - 3.5, 10, 7);
     context.beginPath(); context.arc(bowling.x, bowling.y, 1.8, 0, Math.PI * 2); context.fillStyle = '#f5f1e2'; context.fill();
 
+    const house = point(WORLD_CONFIG.house.x, WORLD_CONFIG.house.z);
+    context.fillStyle = '#f3e7cf'; context.fillRect(house.x - 4.5, house.y - 2.5, 9, 6);
+    context.strokeStyle = '#7a5338'; context.lineWidth = 1.2; context.strokeRect(house.x - 4.5, house.y - 2.5, 9, 6);
+    context.beginPath(); context.moveTo(house.x - 5.8, house.y - 2.2); context.lineTo(house.x, house.y - 7); context.lineTo(house.x + 5.8, house.y - 2.2); context.closePath();
+    context.fillStyle = '#c4654a'; context.fill(); context.stroke();
+
     const campfire = point(WORLD_CONFIG.campfire.x, WORLD_CONFIG.campfire.z);
     context.beginPath(); context.arc(campfire.x, campfire.y, 12, 0, Math.PI * 2);
     context.fillStyle = 'rgba(232, 137, 74, .22)'; context.fill();
