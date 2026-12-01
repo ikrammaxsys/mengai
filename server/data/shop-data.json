@@ -2,7 +2,7 @@
   "version": 1,
   "snapshots": [
     {
-      "revision": "8743e69e-683a-4f29-9fe3-0c0d578698dc",
+      "revision": "0f3740c1-23b0-46c9-ad53-9498053b00ad",
       "rooms": {
         "1": {
           "1": {
@@ -82,7 +82,8 @@
               "tide-bucket-hat",
               "kapchai",
               "classic-scooter",
-              "white-horse"
+              "white-horse",
+              "royal-black-horse"
             ],
             "equipped": {
               "head": "straw-hat",
@@ -94,8 +95,8 @@
               "chair": "fishing-chair"
             },
             "dailySold": {
-              "date": "2026-11-30",
-              "count": 5
+              "date": "2026-12-01",
+              "count": 0
             },
             "pinnedItem": null,
             "firstPurchase": true,
@@ -281,6 +282,475 @@
                   "scrap": 999999999
                 },
                 "at": 1796028279229
+              },
+              {
+                "id": "af5380ce-29b7-41e0-af9a-f9fb64bcd872",
+                "type": "purchase",
+                "itemId": "royal-black-horse",
+                "quantity": 1,
+                "coins": -12000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999987999,
+                  "scrap": 999999999
+                },
+                "at": 1796088866224
+              }
+            ],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {
+              "white-horse": 0
+            },
+            "favouriteTransport": "white-horse"
+          },
+          "6": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-12-01",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          },
+          "core api": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-11-26",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          },
+          "ayam": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-11-26",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          },
+          "core api2": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-11-26",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          },
+          "test": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-11-26",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          },
+          "pakmat western": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-11-30",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          }
+        }
+      }
+    },
+    {
+      "revision": "5683aea1-f891-47f6-bdd4-162159a92fc1",
+      "rooms": {
+        "1": {
+          "1": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [
+              "straw-hat",
+              "fishing-vest",
+              "umbrella",
+              "bamboo-rod",
+              "fiberglass-rod",
+              "gold-bobber",
+              "fishing-boots",
+              "fishing-chair",
+              "golden-rod"
+            ],
+            "equipped": {
+              "head": "straw-hat",
+              "body": null,
+              "feet": null,
+              "rodSkin": "golden-rod",
+              "bobber": null,
+              "held": "umbrella",
+              "chair": "fishing-chair"
+            },
+            "dailySold": {
+              "date": "2026-11-26",
+              "count": 27
+            },
+            "pinnedItem": null,
+            "firstPurchase": true,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          },
+          "2": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [
+              "straw-hat",
+              "bamboo-rod"
+            ],
+            "equipped": {
+              "head": "straw-hat",
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-11-26",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": true,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          },
+          "3": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [
+              "fishing-vest",
+              "straw-hat",
+              "coral-beanie",
+              "fiberglass-rod",
+              "gold-bobber",
+              "umbrella",
+              "fishing-chair",
+              "tide-bucket-hat",
+              "kapchai",
+              "classic-scooter",
+              "white-horse",
+              "royal-black-horse"
+            ],
+            "equipped": {
+              "head": "straw-hat",
+              "body": "fishing-vest",
+              "feet": null,
+              "rodSkin": "fiberglass-rod",
+              "bobber": "gold-bobber",
+              "held": null,
+              "chair": "fishing-chair"
+            },
+            "dailySold": {
+              "date": "2026-12-01",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": true,
+            "transactions": [
+              {
+                "id": "b4fc2821-fbeb-409a-b0cb-7d38b1be6566",
+                "type": "fish-sale",
+                "itemId": "largemouth-bass",
+                "quantity": 1,
+                "coins": 31,
+                "scrap": 0,
+                "balance": {
+                  "coins": 31,
+                  "scrap": 0
+                },
+                "at": 1796025684540
+              },
+              {
+                "id": "60cbb960-acc5-46d1-999a-8f5c8d6d3897",
+                "type": "fish-sale",
+                "itemId": "mixed-catches",
+                "quantity": 3,
+                "coins": 62,
+                "scrap": 0,
+                "balance": {
+                  "coins": 93,
+                  "scrap": 0
+                },
+                "at": 1796025708406
+              },
+              {
+                "id": "3a57b8ca-4030-4df0-876f-c1ac9f69a0e4",
+                "type": "fish-sale",
+                "itemId": "rainbow-trout",
+                "quantity": 1,
+                "coins": 16,
+                "scrap": 0,
+                "balance": {
+                  "coins": 109,
+                  "scrap": 0
+                },
+                "at": 1796025742337
+              },
+              {
+                "id": "5c0ad9b9-8479-42f5-882c-97ef62c9269e",
+                "type": "purchase",
+                "itemId": "fishing-vest",
+                "quantity": 1,
+                "coins": -100,
+                "scrap": 0,
+                "balance": {
+                  "coins": 9,
+                  "scrap": 0
+                },
+                "at": 1796025748911
+              },
+              {
+                "id": "547db770-c532-42ee-b89a-3a6afa747954",
+                "type": "purchase",
+                "itemId": "straw-hat",
+                "quantity": 1,
+                "coins": -60,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999939,
+                  "scrap": 0
+                },
+                "at": 1796025853656
+              },
+              {
+                "id": "42a17c41-df40-4e79-b1f0-aadbc43d3d3c",
+                "type": "purchase",
+                "itemId": "coral-beanie",
+                "quantity": 1,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 0
+                },
+                "at": 1796025868432
+              },
+              {
+                "id": "ff9d7cf8-2c0e-4d96-8e91-e7ba145ec805",
+                "type": "purchase",
+                "itemId": "fiberglass-rod",
+                "quantity": 1,
+                "coins": -140,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999859,
+                  "scrap": 999999999
+                },
+                "at": 1796025975162
+              },
+              {
+                "id": "2d3bfe4f-d76b-424b-a8b8-6962109e9e20",
+                "type": "purchase",
+                "itemId": "gold-bobber",
+                "quantity": 1,
+                "coins": -90,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999909,
+                  "scrap": 999999999
+                },
+                "at": 1796025977282
+              },
+              {
+                "id": "1a3897dd-862e-4ccd-ad24-b0cdf680eda6",
+                "type": "purchase",
+                "itemId": "umbrella",
+                "quantity": 1,
+                "coins": -120,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999879,
+                  "scrap": 999999999
+                },
+                "at": 1796025981731
+              },
+              {
+                "id": "d776bf24-4bb5-4d44-a3f5-bda653ed41f8",
+                "type": "purchase",
+                "itemId": "fishing-chair",
+                "quantity": 1,
+                "coins": -180,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999819,
+                  "scrap": 999999999
+                },
+                "at": 1796025983321
+              },
+              {
+                "id": "062f41b1-07b2-4c4a-b5e4-c1ad65c2eb6e",
+                "type": "purchase",
+                "itemId": "tide-bucket-hat",
+                "quantity": 1,
+                "coins": -110,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999889,
+                  "scrap": 999999999
+                },
+                "at": 1796025984933
+              },
+              {
+                "id": "f6348716-3fc1-401a-ac1e-6486d0990658",
+                "type": "purchase",
+                "itemId": "kapchai",
+                "quantity": 1,
+                "coins": -6000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999993999,
+                  "scrap": 999999999
+                },
+                "at": 1796028272887
+              },
+              {
+                "id": "ba5ca410-6c68-43b1-a478-ce202ba1eaf5",
+                "type": "purchase",
+                "itemId": "classic-scooter",
+                "quantity": 1,
+                "coins": -4000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999995999,
+                  "scrap": 999999999
+                },
+                "at": 1796028275830
+              },
+              {
+                "id": "9268feab-d4f0-4939-a08c-2c879f76ab87",
+                "type": "purchase",
+                "itemId": "white-horse",
+                "quantity": 1,
+                "coins": -5000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999994999,
+                  "scrap": 999999999
+                },
+                "at": 1796028279229
+              },
+              {
+                "id": "af5380ce-29b7-41e0-af9a-f9fb64bcd872",
+                "type": "purchase",
+                "itemId": "royal-black-horse",
+                "quantity": 1,
+                "coins": -12000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999987999,
+                  "scrap": 999999999
+                },
+                "at": 1796088866224
               }
             ],
             "trophies": [],
