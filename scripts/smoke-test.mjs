@@ -9,6 +9,7 @@ import { TokenVerifier } from 'livekit-server-sdk';
 
 const port = 3301;
 const dataFile = join(tmpdir(), `mengai-smoke-${process.pid}.json`);
+const shopDataFile = join(tmpdir(), `mengai-smoke-${process.pid}.shop.json`);
 const paintingDataFile = join(tmpdir(), `mengai-smoke-paintings-${process.pid}.json`);
 let serverOutput = '';
 function startServer() {
@@ -601,6 +602,8 @@ try {
   stopServer(server);
   await rm(dataFile, { force: true });
   await rm(`${dataFile}.${server.pid}.tmp`, { force: true });
+  await rm(shopDataFile, { force: true });
+  await rm(`${shopDataFile}.${server.pid}.tmp`, { force: true });
   await rm(paintingDataFile, { force: true });
   await rm(`${paintingDataFile}.${server.pid}.tmp`, { force: true });
 }

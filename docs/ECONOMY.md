@@ -21,13 +21,14 @@ The coin, scrap, and Koi testing overrides require `NODE_ENV=development` or `NO
 - `favourite_catch` locks or unlocks a catch for sale, release and cooking. `buy_item` validates availability, ownership, and requirements. `equip` accepts only items owned in the matching slot.
 - `sell_trophy` identifies the trophy by encounter. The server records victory statistics and trophies together, and retains sold encounter receipts to prevent duplicate rewards after reconnect or restart.
 - Public player snapshots contain equipment and seating state. Save keys, wallets, favourites, trophy receipts, and the most recent 100 transaction records travel only to the owning connection.
-- Economy changes serialize through the JSON write queue. The server publishes changes after writing and renaming a temporary file.
+- `server/data/shop-data.json` stores each player's shop data, including balances, purchase and sale history, owned items, equipment, and transportation preferences. `server/data/pond-data.json` stores player saves, fishing inventory and history, and room state. A custom `GAME_DATA_FILE` such as `economy.json` uses an adjacent `economy.shop.json`.
+- Economy changes serialize through the JSON write queue. The `shopRevision` in the pond file selects the committed snapshot in the shop file. The server writes the shop file first and retains the previous snapshot so an interrupted pond write leaves the previous save readable. Back up and restore the two files together.
 
 ## Ownership and migration
 
 New players receive a high-entropy save key. The server persists its SHA-256 hash. The browser remembers the key for that room and name. **Settings → Copy save key** transfers it to a password manager. On another browser, enter it under **Restore a save**. The separate resume token still handles the short in-room reconnect window.
 
-Version 1 saves remain supported. Existing balance, inventory, equipment, statistics, and painting records stay at their current room and name. Older data receives empty history, favourite and trophy collections. Historical kill totals do not create trophies.
+Version 1 saves remain supported. On load, the server moves embedded shop data into the adjacent shop file while keeping it under the same room and player name. Older data receives empty history, favourite and trophy collections. Historical kill totals do not create trophies.
 
 Before upgrading a deployment, stop the game server and back up its game and painting JSON files. Verify each legacy player's identity independently. Using the same `GAME_DATA_FILE` as the server, provide a fresh base64url key derived from 32 random bytes through the `MENGAI_MIGRATION_SAVE_KEY` environment variable and run:
 
@@ -35,4 +36,4 @@ Before upgrading a deployment, stop the game server and back up its game and pai
 npx tsx scripts/provision-save-key.ts ROOM PLAYER_NAME
 ```
 
-The command makes a timestamped backup when a game save file already exists. Deliver the key privately and clear the key environment variable. The same command can rotate a lost key after ownership is verified. Start the server after provisioning.
+The command makes timestamped backups of the existing pond and shop files. Deliver the key privately and clear the key environment variable. The same command can rotate a lost key after ownership is verified. Start the server after provisioning.
