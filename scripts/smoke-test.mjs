@@ -561,25 +561,33 @@ try {
   const stall = await waitForPlayerAt(rider, riderJoined.selfId, -7.5, -10.5);
   rideAction('buy_item', { itemId: 'brown-horse' });
   await waitFor(rider, 'shop_purchase', (message) => message.shop.ownedItems.includes('brown-horse'));
-  await walkTo(rider, stall, -3, -15);
-  const clearGround = await waitForPlayerAt(rider, riderJoined.selfId, -3, -15);
-  await turnInPlace(rider, clearGround, Math.PI);
+  await walkTo(rider, stall, 3, -17.5);
+  const clearGround = await waitForPlayerAt(rider, riderJoined.selfId, 3, -17.5);
+  await turnInPlace(rider, clearGround, 0);
   rideAction('transport_summon', { itemId: 'brown-horse' });
   const riderState = (message) => message.players.find((player) => player.id === riderJoined.selfId);
   await waitFor(observer, 'state', (message) => riderState(message)?.transport?.itemId === 'brown-horse');
   rideAction('transport_mount');
   await waitFor(observer, 'state', (message) => riderState(message)?.transport?.mounted === true);
-  for (let index = 0; index < 7; index++) {
+  for (let index = 0; index < 18; index++) {
     rideAction('transport_input', { forward: 1, turn: 0, boost: true });
     await delay(70);
   }
-  await waitFor(observer, 'state', (message) => riderState(message)?.transport?.speed > 0.5);
+  await waitFor(observer, 'state', (message) => {
+    const ride = riderState(message)?.transport;
+    return ride?.mounted && Math.abs(ride.x - 3) < 0.5 && ride.z > -13 && ride.speed > 0.5;
+  });
   rideAction('fish_cast', { targetX: 0, targetZ: 0 });
   await waitFor(rider, 'notice', (message) => /Dismount/.test(message.message));
+  const brakeAt = Date.now();
   for (let index = 0; index < 7; index++) {
     rideAction('transport_input', { forward: 0, turn: 0, brake: true });
     await delay(70);
   }
+  await waitFor(observer, 'state', (message) => {
+    const ride = riderState(message)?.transport;
+    return message.serverTime >= brakeAt && ride?.mounted && Math.abs(ride.speed) <= 0.3;
+  });
   const dismountAt = Date.now();
   rideAction('transport_dismount');
   await waitFor(observer, 'state', (message) => riderState(message)?.transport?.mounted === false

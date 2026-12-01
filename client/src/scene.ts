@@ -5,6 +5,8 @@ import { FISH_CONFIG, type FishSpeciesId } from '../../shared/fishConfig';
 import { createFishModel } from './fishModels';
 import { ChickenFlock } from './chickenFlock';
 import { WORLD_CONFIG } from '../../shared/worldConfig';
+import { isInsidePlaygroundCollider, isInsideTheaterCollider } from '../../shared/movement';
+import { AvatarCameraController } from './avatarCameraController';
 import { Campfire } from './campfire';
 import { WeatherEffects } from './weatherEffects';
 import { addOutdoorLighting, configureShadowQuality, createContactShadow, updateShadowFocus } from './lighting';
@@ -85,10 +87,10 @@ export class GameScene {
 
   unlockTransportAudio(): void { this.transportAudio.unlock(); }
 
-  transportPreview(item: ShopItem, color: number): THREE.Group | null {
+  transportPreview(item: ShopItem, color: number, withRider = true): THREE.Group | null {
     if (!item.transport) return null;
     const model = createTransportModel(item.transport, color).root;
-    const rider = this.wardrobeModel(null);
+    const rider = withRider ? this.wardrobeModel(null) : null;
     if (rider) {
       rider.scale.set(0.78, 0.58, 0.78);
       rider.position.set(0, item.transport.seatHeight - 0.22, -0.17);
@@ -136,7 +138,19 @@ export class GameScene {
   private jukeboxGlowMaterial!: THREE.MeshBasicMaterial;
   private jukeboxGlowLight!: THREE.PointLight;
   private readonly ray = new THREE.Vector3();
-  private readonly cameraOffset = new THREE.Vector3(0, 8.5, -11);
+  readonly avatarCamera = new AvatarCameraController();
+  private readonly orbitPosition = new THREE.Vector3();
+  private readonly orbitPivot = new THREE.Vector3();
+  private rideCameraHeight = 0;
+  private dedicatedCameraLastFrame = false;
+  private readonly orbitObstructed = ({ x, y, z }: THREE.Vector3): boolean => {
+    const shop = this.shopRoot.position;
+    return Math.hypot(x, z) > WORLD_CONFIG.groundRadius - 1 || y < 0.45
+      || (y < 10.4 && isInsideTheaterCollider(x, z, 0.4))
+      || (y < 3.5 && isInsidePlaygroundCollider(x, z, 0.35))
+      || (y < 2.65 && Math.abs(x - shop.x) < 1.95 && Math.abs(z - shop.z - 0.2) < 1.55
+        && (Math.abs(this.orbitPivot.x - shop.x) >= 1.95 || Math.abs(this.orbitPivot.z - shop.z - 0.2) >= 1.55));
+  };
   private readonly crocodilePortal = new THREE.Group();
   private readonly crocodilePortalRing = new THREE.Group();
   private localId = '';
@@ -162,9 +176,6 @@ export class GameScene {
   private paintingCameraActive = false;
   private readonly paintingCameraPosition = new THREE.Vector3();
   private readonly paintingCameraTarget = new THREE.Vector3();
-  private paintingPreviousPosition = new THREE.Vector3();
-  private paintingPreviousQuaternion = new THREE.Quaternion();
-  private paintingPreviousFov = 45;
   private paintingTransition: { fromPosition: THREE.Vector3; fromQuaternion: THREE.Quaternion; fromFov: number; startedAt: number; active: boolean } | null = null;
   private photoboothCameraActive = false;
   private photoboothLogoReady: Promise<void> = Promise.resolve();
@@ -645,8 +656,15 @@ export class GameScene {
     return { position: this.theaterFocusPosition, quaternion: this.theaterOrientation.quaternion, fov: this.theaterFocusFov };
   }
 
-  private normalCameraPose(local: Avatar): { position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number } {
-    const position = new THREE.Vector3();
+  get avatarOrbitAvailable(): boolean {
+    const local = this.avatars.get(this.localId);
+    return Boolean(local && local.ferrisSeatIndex === null && !this.firstPersonView
+      && !this.paintingCameraActive && !this.paintingTransition
+      && !this.photoboothCameraActive && !this.theaterFocused && !this.theaterTransition);
+  }
+
+  private normalCameraPose(local: Avatar, delta = 0): { position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number } {
+    const position = this.orbitPosition;
     let target: THREE.Vector3;
     if (this.photoboothCameraActive) {
       position.copy(this.photoboothCameraPosition);
@@ -661,12 +679,12 @@ export class GameScene {
       position.set(local.group.position.x, local.group.position.y + 7.5, local.group.position.z - 10);
       target = new THREE.Vector3(local.group.position.x, local.group.position.y + 0.9, local.group.position.z);
     } else {
-      position.copy(local.group.localToWorld(this.cameraOffset.clone()));
-      const halfWidth = WORLD_CONFIG.theater.width / 2 + 0.65;
-      if (Math.abs(position.z - WORLD_CONFIG.theater.z) < halfWidth && position.y < 10 && position.y > 0.5 && position.x < WORLD_CONFIG.theater.x + 0.7) {
-        position.x = WORLD_CONFIG.theater.x + 0.7;
-      }
-      target = new THREE.Vector3(local.group.position.x, local.ferrisSeatIndex === null ? 0.8 : local.group.position.y + 0.8, local.group.position.z);
+      target = this.orbitPivot.copy(local.group.position);
+      const ride = this.transportModels.get(this.localId);
+      const rideHeight = ride?.state.mounted ? ride.spec.seatHeight - 0.22 : 0;
+      this.rideCameraHeight = THREE.MathUtils.lerp(this.rideCameraHeight, rideHeight, 1 - Math.exp(-8 * delta));
+      target.y += 0.8 + this.rideCameraHeight;
+      this.avatarCamera.update(position, target, local.group.rotation.y, delta, this.orbitObstructed);
     }
     if (!this.photoboothCameraActive && !this.theaterFocused) {
       const maxRadius = WORLD_CONFIG.groundRadius - 1;
@@ -679,7 +697,7 @@ export class GameScene {
     return { position, quaternion: this.theaterOrientation.quaternion, fov: 45 };
   }
 
-  private updateTheaterCamera(local: Avatar, now: number, deltaSeconds: number): void {
+  private updateCamera(local: Avatar, now: number, deltaSeconds: number): void {
     if (this.paintingTransition) {
       const amount = Math.max(0, Math.min(1, (now - this.paintingTransition.startedAt) / 500));
       const eased = amount * amount * (3 - 2 * amount);
@@ -691,9 +709,10 @@ export class GameScene {
         this.camera.quaternion.copy(this.paintingTransition.fromQuaternion).slerp(this.theaterOrientation.quaternion, eased);
         this.camera.fov = THREE.MathUtils.lerp(this.paintingTransition.fromFov, 34, eased);
       } else {
-        this.camera.position.copy(this.paintingTransition.fromPosition).lerp(this.paintingPreviousPosition, eased);
-        this.camera.quaternion.copy(this.paintingTransition.fromQuaternion).slerp(this.paintingPreviousQuaternion, eased);
-        this.camera.fov = THREE.MathUtils.lerp(this.paintingTransition.fromFov, this.paintingPreviousFov, eased);
+        const pose = this.normalCameraPose(local, deltaSeconds);
+        this.camera.position.copy(this.paintingTransition.fromPosition).lerp(pose.position, eased);
+        this.camera.quaternion.copy(this.paintingTransition.fromQuaternion).slerp(pose.quaternion, eased);
+        this.camera.fov = THREE.MathUtils.lerp(this.paintingTransition.fromFov, pose.fov, eased);
       }
       if (amount >= 1) this.paintingTransition = null;
       this.camera.updateProjectionMatrix();
@@ -727,7 +746,18 @@ export class GameScene {
       return;
     }
 
-    const pose = this.normalCameraPose(local);
+    const dedicated = this.firstPersonView || this.photoboothCameraActive || local.ferrisSeatIndex !== null;
+    if (!dedicated && this.dedicatedCameraLastFrame && !this.theaterTransition) {
+      this.theaterTransition = {
+        fromPosition: this.camera.position.clone(),
+        fromQuaternion: this.camera.quaternion.clone(),
+        fromFov: this.camera.fov,
+        startedAt: now,
+        focusing: false,
+      };
+    }
+    this.dedicatedCameraLastFrame = dedicated;
+    const pose = this.normalCameraPose(local, deltaSeconds);
     if (this.theaterTransition) {
       const amount = Math.max(0, Math.min(1, (now - this.theaterTransition.startedAt) / 500));
       const eased = amount * amount * (3 - 2 * amount);
@@ -735,10 +765,14 @@ export class GameScene {
       this.camera.quaternion.copy(this.theaterTransition.fromQuaternion).slerp(pose.quaternion, eased);
       this.camera.fov = THREE.MathUtils.lerp(this.theaterTransition.fromFov, pose.fov, eased);
       if (amount >= 1) this.theaterTransition = null;
-    } else {
+    } else if (dedicated) {
       const damping = 1 - Math.exp(-8 * Math.max(0, deltaSeconds));
       this.camera.position.lerp(pose.position, damping);
       this.camera.quaternion.slerp(pose.quaternion, damping);
+      this.camera.fov = pose.fov;
+    } else {
+      this.camera.position.copy(pose.position);
+      this.camera.quaternion.copy(pose.quaternion);
       this.camera.fov = pose.fov;
     }
     this.camera.updateProjectionMatrix();
@@ -1477,10 +1511,6 @@ export class GameScene {
   setLocalId(id: string): void { this.localId = id; }
 
   enterPaintingCamera(position: THREE.Vector3, target: THREE.Vector3, fov = 34): void {
-    this.paintingPreviousPosition.copy(this.camera.position);
-    this.paintingPreviousQuaternion.copy(this.camera.quaternion);
-    this.paintingPreviousFov = this.camera.fov;
-
     this.paintingCameraActive = true;
     this.paintingCameraPosition.copy(position);
     this.paintingCameraTarget.copy(target);
@@ -1908,55 +1938,107 @@ export class GameScene {
       rodGuide.color.set('#6a5a44');
     }
     (avatar.bobber.material as THREE.MeshStandardMaterial).color.set(equipped.bobber === 'gold-bobber' ? '#e3bd45' : '#f2745d');
-    const body = avatar.bodyParts[0] as THREE.Mesh;
-    if (body?.material) (body.material as THREE.MeshStandardMaterial).color.set(equipped.body === 'fishing-vest' ? '#6d8b67' : avatar.color);
+    avatar.character.bodyMaterial.color.set(equipped.body === 'fishing-vest' ? '#6d8b67' : avatar.color);
     if (avatar.umbrellaModel) avatar.umbrellaModel.visible = equipped.held === 'umbrella';
     if (!avatar.chairModel && avatar.chairSeated) {
-      const chair = new THREE.Group();
-      const seat = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 0.65), new THREE.MeshStandardMaterial({ color: '#8d6747' }));
-      seat.position.y = 0.42;
-      const back = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.7, 0.12), new THREE.MeshStandardMaterial({ color: '#8d6747' }));
-      back.position.set(0, 0.75, -0.32);
-      chair.add(seat, back);
+      const chair = this.createShopChair();
       chair.position.set(0, 0, -0.12);
       avatar.group.add(chair);
       avatar.chairModel = chair;
     } else if (avatar.chairModel) avatar.chairModel.visible = avatar.chairSeated;
   }
 
-  wardrobeModel(item: ShopItem | null): THREE.Group | null {
+  private createShopChair(): THREE.Group {
+    const chair = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 0.65), new THREE.MeshStandardMaterial({ color: '#8d6747' }));
+    seat.position.y = 0.42;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.7, 0.12), new THREE.MeshStandardMaterial({ color: '#8d6747' }));
+    back.position.set(0, 0.75, -0.32);
+    chair.add(seat, back);
+    return chair;
+  }
+
+  private cloneShopPart(object: THREE.Object3D): THREE.Object3D {
+    const clone = object.clone(true);
+    clone.visible = true;
+    clone.traverse((part) => {
+      if (part instanceof THREE.Mesh) {
+        part.userData.sharedShopGeometry = true;
+        part.material = Array.isArray(part.material) ? part.material.map((material) => material.clone()) : part.material.clone();
+      } else if (part instanceof THREE.Sprite) part.material = part.material.clone();
+    });
+    return clone;
+  }
+
+  shopProductModel(item: ShopItem): THREE.Group | null {
+    if (item.transport) return this.transportPreview(item, 0, false);
+    if (item.slot === 'chair') return this.createShopChair();
+    if (item.slot === 'head' && item.id !== 'straw-hat') return createHeadAccessory(item.id);
+    const avatar = this.avatars.get(this.localId);
+    if (!avatar) return null;
+    const model = new THREE.Group();
+    const source = {
+      head: avatar.hat, body: avatar.character.body, feet: null, rodSkin: avatar.rod,
+      bobber: avatar.bobber, held: avatar.umbrellaModel, chair: null, transport: null,
+    }[item.slot];
+    if (!source) return null;
+    const part = this.cloneShopPart(source);
+    part.position.set(0, 0, 0);
+    part.rotation.set(0, 0, 0);
+    if (part instanceof THREE.Mesh && part.material instanceof THREE.MeshStandardMaterial) {
+      if (item.slot === 'body') part.material.color.set('#6d8b67');
+      if (item.slot === 'bobber') part.material.color.set('#e3bd45');
+    }
+    if (item.slot === 'rodSkin') {
+      part.rotation.set(0, -0.9, -0.4);
+      this.tintShopRod(part, avatar.rodBlankMesh, item.id);
+    }
+    model.add(part);
+    return model;
+  }
+
+  private tintShopRod(rod: THREE.Object3D, original: THREE.Mesh, id: string): void {
+    const blank = rod.getObjectByProperty('geometry', original.geometry);
+    if (blank instanceof THREE.Mesh && blank.material instanceof THREE.MeshStandardMaterial) {
+      blank.material.color.set(id === 'golden-rod' ? '#d8b24f' : '#33b9bb');
+    }
+  }
+
+  wardrobeModel(item: ShopItem | null, equipped?: Readonly<Record<string, string | null>>): THREE.Group | null {
     const avatar = this.avatars.get(this.localId);
     if (!avatar) return null;
     const model = new THREE.Group();
     const copy = (object: THREE.Object3D) => {
-      const clone = object.clone(true);
-      clone.visible = true;
-      clone.traverse((part) => {
-        if (part instanceof THREE.Mesh) part.material = (part.material as THREE.Material).clone();
-      });
+      const clone = this.cloneShopPart(object);
       model.add(clone);
       return clone;
     };
-    for (const part of [avatar.bodyParts[0], avatar.bodyParts[1], avatar.bodyParts[3], avatar.bodyParts[7]]) copy(part);
-    const headId = item?.slot === 'head' ? item.id : avatar.equipped.head;
+    equipped ??= avatar.equipped;
+    const characterClone = copy(avatar.character.root);
+    const headId = item?.slot === 'head' ? item.id : equipped.head;
     if (headId === 'straw-hat') copy(avatar.hat);
     else if (headId) {
       const cap = createHeadAccessory(headId);
       if (cap) model.add(cap);
     }
-    if (item?.slot === 'held' && avatar.umbrellaModel) copy(avatar.umbrellaModel);
-    if (item?.slot === 'rodSkin') {
+    if ((item?.slot === 'held' || equipped.held) && avatar.umbrellaModel) copy(avatar.umbrellaModel);
+    const rodId = item?.slot === 'rodSkin' ? item.id : equipped.rodSkin;
+    if (rodId) {
       const rod = copy(avatar.rod);
       rod.rotation.set(0, 0, -0.32);
       rod.position.set(0.38, 0.44, 0.25);
-      const blank = rod.getObjectByProperty('geometry', avatar.rodBlankMesh.geometry) as THREE.Mesh | undefined;
-      if (blank) (blank.material as THREE.MeshStandardMaterial).color.set(item.id === 'golden-rod' ? '#d8b24f' : '#33b9bb');
+      this.tintShopRod(rod, avatar.rodBlankMesh, rodId);
     }
-    if (item?.slot === 'body') {
-      const body = model.children[0] as THREE.Mesh;
-      (body.material as THREE.MeshStandardMaterial).color.set('#6d8b67');
+    {
+      const body = characterClone.getObjectByProperty('geometry', avatar.character.body.geometry) as THREE.Mesh | undefined;
+      if (body) (body.material as THREE.MeshStandardMaterial).color.set(item?.slot === 'body' || equipped.body === 'fishing-vest' ? '#6d8b67' : avatar.color);
     }
-    if (item?.slot === 'bobber') {
+    if (item?.slot === 'chair' || equipped.chair === 'fishing-chair') {
+      const chair = this.createShopChair();
+      chair.position.set(-0.63, 0, -0.32);
+      model.add(chair);
+    }
+    if (item?.slot === 'bobber' || equipped.bobber) {
       const bobber = copy(avatar.bobber) as THREE.Mesh;
       bobber.position.set(0.57, 0.55, 0.24);
       (bobber.material as THREE.MeshStandardMaterial).color.set('#e3bd45');
@@ -2024,8 +2106,11 @@ export class GameScene {
     this.localId = player.id;
     const avatar = this.makeAvatar(player, true);
     avatar.group.position.set(player.x, 0, player.z);
-    this.camera.position.copy(avatar.group.localToWorld(this.cameraOffset.clone()));
-    this.camera.lookAt(avatar.group.position.x, 0.8, avatar.group.position.z);
+    this.avatarCamera.initialize(avatar.group.rotation.y);
+    this.rideCameraHeight = 0;
+    const pose = this.normalCameraPose(avatar);
+    this.camera.position.copy(pose.position);
+    this.camera.quaternion.copy(pose.quaternion);
   }
 
   setFishing(id: string, state: FishingState): void {
@@ -2566,7 +2651,7 @@ export class GameScene {
     if (local) {
       if (local.ferrisSeatIndex === null) local.group.rotation.y += this.angleDelta(local.group.rotation.y, local.targetFacing) * 0.24;
       this.applyFerrisSeatPose(local, serverNow);
-      this.updateTheaterCamera(local, performance.now(), deltaSeconds);
+      this.updateCamera(local, performance.now(), deltaSeconds);
     }
     this.camera.updateMatrixWorld();
     if (local) updateShadowFocus(this.directionalLight, local.group.position);

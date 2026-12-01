@@ -40,8 +40,10 @@ export class Jukebox {
   private readonly resultsHint: HTMLElement;
   private readonly searchTab: HTMLButtonElement;
   private readonly libraryTab: HTMLButtonElement;
+  private readonly queueTab: HTMLButtonElement;
   private readonly searchPane: HTMLElement;
   private readonly libraryPane: HTMLElement;
+  private readonly queuePane: HTMLElement;
   private readonly libraryStatus: HTMLElement;
   private readonly libraryEmpty: HTMLElement;
   private readonly libraryResults: HTMLElement;
@@ -107,8 +109,10 @@ export class Jukebox {
     this.resultsHint = root.querySelector<HTMLElement>('#jukebox-results-hint')!;
     this.searchTab = root.querySelector<HTMLButtonElement>('#jukebox-search-tab')!;
     this.libraryTab = root.querySelector<HTMLButtonElement>('#jukebox-library-tab')!;
+    this.queueTab = root.querySelector<HTMLButtonElement>('#jukebox-queue-tab')!;
     this.searchPane = root.querySelector<HTMLElement>('#jukebox-search-pane')!;
     this.libraryPane = root.querySelector<HTMLElement>('#jukebox-library-pane')!;
+    this.queuePane = root.querySelector<HTMLElement>('#jukebox-queue-pane')!;
     this.libraryStatus = root.querySelector<HTMLElement>('#jukebox-library-status')!;
     this.libraryEmpty = root.querySelector<HTMLElement>('#jukebox-library-empty')!;
     this.libraryResults = root.querySelector<HTMLElement>('#jukebox-library-results')!;
@@ -153,8 +157,9 @@ export class Jukebox {
     root.querySelector<HTMLButtonElement>('#jukebox-open')!.addEventListener('click', () => this.open());
     root.querySelector<HTMLButtonElement>('#jukebox-close')!.addEventListener('click', () => this.close());
     root.querySelector<HTMLElement>('.jukebox-backdrop')!.addEventListener('click', () => this.close());
-    this.searchTab.addEventListener('click', () => this.selectTab(false));
-    this.libraryTab.addEventListener('click', () => this.selectTab(true));
+    this.searchTab.addEventListener('click', () => this.selectTab('search'));
+    this.libraryTab.addEventListener('click', () => this.selectTab('library'));
+    this.queueTab.addEventListener('click', () => this.selectTab('queue'));
     this.modal.addEventListener('keydown', (event) => {
       if (event.key !== 'Tab') return;
       const focusable = [...this.modal.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')]
@@ -417,14 +422,19 @@ export class Jukebox {
     }
   }
 
-  private selectTab(showLibrary: boolean): void {
-    this.searchTab.classList.toggle('is-active', !showLibrary);
-    this.libraryTab.classList.toggle('is-active', showLibrary);
-    this.searchTab.setAttribute('aria-selected', String(!showLibrary));
-    this.libraryTab.setAttribute('aria-selected', String(showLibrary));
-    this.searchPane.classList.toggle('hidden', showLibrary);
-    this.libraryPane.classList.toggle('hidden', !showLibrary);
-    if (showLibrary && !this.libraryLoaded) void this.loadLibrary();
+  private selectTab(selected: 'search' | 'library' | 'queue'): void {
+    const panels = {
+      search: { tab: this.searchTab, pane: this.searchPane },
+      library: { tab: this.libraryTab, pane: this.libraryPane },
+      queue: { tab: this.queueTab, pane: this.queuePane },
+    };
+    for (const [name, { tab, pane }] of Object.entries(panels)) {
+      const active = name === selected;
+      tab.classList.toggle('is-active', active);
+      tab.setAttribute('aria-selected', String(active));
+      pane.classList.toggle('hidden', !active);
+    }
+    if (selected === 'library' && !this.libraryLoaded) void this.loadLibrary();
   }
 
   private async loadLibrary(): Promise<void> {

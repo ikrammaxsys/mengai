@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+- Redesigned all five Pondside Shop tabs with responsive layouts, cached gameplay-model thumbnails, interactive previews, and fixed transaction actions. Added catalog and history filters, a daily payout summary, and equipment cards.
+
 - Added six purchasable rides, a Garage with colour choices and favourites, and server-controlled multiplayer riding.
 
-- Added Buy tab item illustrations and Sell tab catch thumbnails. Players can now select fish across every species and sell the final catch of a species. Favourites remain locked until unlocked.
+- Players can now select fish across every species and sell the final catch of a species. Favourites remain locked until unlocked.
 
 - Combined the Pondside Shop and wardrobe from `coinshop` with painting and painting persistence from `main`.
 - Added animated, instanced tree canopies, rounded terrain and props, a shallow-to-deep pond colour gradient, and an original Pondside Shop stall.

@@ -18,13 +18,13 @@ export function canUseTransport(room: Room, player: Player): boolean {
     && room.theater.currentPresenterId !== player.id && room.campfireCooking?.playerId !== player.id;
 }
 
-function clearPosition(room: Room, owner: Player, x: number, z: number, radius: number): boolean {
+function clearPosition(room: Room, owner: Player, x: number, z: number, radius: number, ignoreRocks = false): boolean {
   if (!isSafeMovementPosition(x, z) || Math.hypot(x, z) < MOVEMENT_RULES.waterRadius + radius
     || Math.hypot(x, z) > MOVEMENT_RULES.mapRadius - radius
     || isInsideTheaterCollider(x, z, radius) || isInsidePlaygroundCollider(x, z, radius)) return false;
   if (restricted.some(([cx, cz, distance]) => Math.hypot(x - cx, z - cz) < distance + radius)) return false;
   if (WORLD_CONFIG.trees.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.35)
-    || WORLD_CONFIG.rocks.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.65)) return false;
+    || (!ignoreRocks && WORLD_CONFIG.rocks.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.65))) return false;
   for (const player of room.players.values()) {
     if (player === owner || player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.islandOwnerName) continue;
     if (Math.hypot(x - player.x, z - player.z) < radius + 0.55) return false;
@@ -104,7 +104,7 @@ export function stepTransport(room: Room, player: Player, now: number, dt: numbe
   ride.facing = normalizeRotation(ride.facing + (input?.turn ?? 0) * spec.steering * grip * dt);
   const x = ride.x + Math.sin(ride.facing) * ride.speed * dt;
   const z = ride.z + Math.cos(ride.facing) * ride.speed * dt;
-  if (Math.abs(ride.speed) > 0.001 && clearPosition(room, player, x, z, spec.clearance)) {
+  if (Math.abs(ride.speed) > 0.001 && clearPosition(room, player, x, z, spec.clearance, true)) {
     ride.x = x;
     ride.z = z;
   } else ride.speed = 0;

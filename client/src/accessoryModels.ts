@@ -9,6 +9,7 @@ const visor = new THREE.SphereGeometry(1, 10, 6);
 
 function piece(root: THREE.Group, geometry: THREE.BufferGeometry, color: string, x: number, y: number, z: number): THREE.Mesh {
   const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.92, flatShading: true, side: THREE.DoubleSide }));
+  mesh.userData.sharedShopGeometry = true;
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   root.add(mesh);

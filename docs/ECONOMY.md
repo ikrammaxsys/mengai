@@ -2,7 +2,11 @@
 
 Open Pondside Shop near the stall with **E** or the contextual touch action. The Backpack also opens your wardrobe. Only the physical shop can buy catches and trophies or sell equipment to a player.
 
-In the Sell tab, select your catches and use the green **Sell** button at the bottom right to review the payout. Use **Confirm sale** in the same spot to complete the sale.
+In the Sell tab, select your catches and use **Review sale** to get a server quote. Use **Confirm sale** to complete the sale. The daily summary uses the server’s configured payout tiers. Selling a favourite requires removing its protection first.
+
+**Buy** shows equipment with search, category, ownership, and price controls. Select a product to inspect its 3D preview and purchase requirements. On phones this opens a dedicated detail view. **Rides** has its own catalog. **Wardrobe** shows your equipped avatar and owned items, with controls for each owned equipment slot. **History** shows your recent transactions with filters and loads 25 entries at a time.
+
+Shop thumbnails are generated lazily from gameplay models and cached for the browser session. The preview tools share one renderer and draw on interaction.
 
 ## Configuration
 

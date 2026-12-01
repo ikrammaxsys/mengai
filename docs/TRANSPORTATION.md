@@ -1,6 +1,6 @@
 # Transportation
 
-Buy horses, scooters and motorcycles in the **Transport** tab at Pondside Shop. Select a model to see its rider preview and top speed. The existing wallet funds purchases and ownership is saved with the rest of your inventory.
+Open **Rides** at Pondside Shop and filter by horses, motorcycles, or owned rides. Choose a card to inspect the actual ride model with your avatar. Drag to rotate, use the zoom buttons to adjust the view, or reset the camera. The existing wallet funds purchases and ownership is saved with your inventory.
 
 Open **Garage** from the HUD or press **B**. Choose an owned ride, set its colour or mark it as your favourite. Move away from the shop and other activity areas before summoning. Only one ride can be active per player. Stop on clear ground before dismounting or swapping rides.
 
@@ -20,4 +20,4 @@ The shop configuration provides the six default rides with prices, colour palett
 
 `transport_customize` validates colour choices and ownership, then saves the colour or favourite through the existing economy queue. Ownership and preferences survive restarts. Active vehicles are temporary room state and survive only within the existing reconnect grace period. Existing saves can acquire transportation without migration.
 
-Mounting and summoning require a clear location and an idle player. The server blocks incompatible gameplay actions while mounted. It also checks pond and island boundaries, mapped props, other rides and players, and restricted activity areas.
+Mounting and summoning require a clear location and an idle player. The server blocks incompatible gameplay actions while mounted. It also checks pond and island boundaries, mapped props, other rides and players, and restricted activity areas. Mounted rides can pass over rocks. Summoning, mounting, and dismounting still check rock clearance.

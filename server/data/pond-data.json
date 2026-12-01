@@ -767,6 +767,24 @@
           "weightKg": 0.19,
           "rarity": "common",
           "timestamp": 1796029023877
+        },
+        {
+          "id": "0c43e8e7-f658-453a-8b76-bbdd86a3d120",
+          "playerId": "3b04ccb5-3e0a-4d74-9d97-03e5d9fa6c80",
+          "playerName": "3",
+          "species": "rainbow-trout",
+          "weightKg": 1.29,
+          "rarity": "uncommon",
+          "timestamp": 1796085074255
+        },
+        {
+          "id": "302c0bfd-d032-492d-b65d-78c268050f09",
+          "playerId": "2b7fbc26-619b-45d7-9718-17f5eb758420",
+          "playerName": "3",
+          "species": "common-carp",
+          "weightKg": 6,
+          "rarity": "epic",
+          "timestamp": 1796087487779
         }
       ],
       "players": {
@@ -971,6 +989,28 @@
               "rarity": "common",
               "weightKg": 0.19,
               "caughtAt": 1796029023877
+            },
+            {
+              "catchId": "99fcb4b7-bd06-4956-9cdc-7a6bb46cba51",
+              "species": "kasut-lama",
+              "rarity": "common",
+              "weightKg": 0.8,
+              "caughtAt": 1796085055122,
+              "kind": "junk"
+            },
+            {
+              "catchId": "0c43e8e7-f658-453a-8b76-bbdd86a3d120",
+              "species": "rainbow-trout",
+              "rarity": "uncommon",
+              "weightKg": 1.29,
+              "caughtAt": 1796085074255
+            },
+            {
+              "catchId": "302c0bfd-d032-492d-b65d-78c268050f09",
+              "species": "common-carp",
+              "rarity": "epic",
+              "weightKg": 6,
+              "caughtAt": 1796087487779
             }
           ],
           "ownerKeyHash": "e8630eb1428c794ed6214ac679b29b907ab729acc0c5b932bfc8ef226360615f",
@@ -996,7 +1036,7 @@
               "feet": null,
               "rodSkin": "fiberglass-rod",
               "bobber": "gold-bobber",
-              "held": "umbrella",
+              "held": null,
               "chair": "fishing-chair"
             },
             "dailySold": {
@@ -1195,6 +1235,35 @@
               "white-horse": 0
             },
             "favouriteTransport": "white-horse"
+          }
+        },
+        "6": {
+          "inventory": [],
+          "ownerKeyHash": "05196158912d99b4bf62933e5f3ad22c44a8e35ede1f8fdafedf7941218c0f81",
+          "shop": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-12-01",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": false,
+            "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
           }
         },
         "core api": {

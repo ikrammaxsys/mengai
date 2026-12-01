@@ -1,10 +1,12 @@
 import type { InputAction, InputState } from './inputState';
+import type { OrbitDirection } from './avatarCameraController';
 
 export type TouchControlMode = 'world' | 'arena' | 'bowling';
 
 export interface TouchControlsCallbacks {
   onPress(action: InputAction): void;
   onRelease(action: InputAction): void;
+  onOrbit(direction: OrbitDirection | 0): void;
 }
 
 export interface TouchControlSettings {
@@ -37,6 +39,7 @@ export class TouchControls {
   private readonly secondaryLabel: HTMLSpanElement;
   private readonly primaryGlyph: HTMLSpanElement;
   private readonly chargeRing: HTMLSpanElement;
+  private readonly orbitButtons: HTMLDivElement;
   private readonly settings: TouchControlSettings = { scale: 1, opacity: 0.86, leftHanded: false };
 
   private stickPointerId: number | null = null;
@@ -67,6 +70,11 @@ export class TouchControls {
           <div class="touch-stick-knob"></div>
         </div>
       </div>
+      <div class="touch-orbit" role="group" aria-label="Avatar camera" hidden>
+        <button class="touch-action" type="button" aria-label="Orbit counterclockwise">↶</button>
+        <button class="touch-action" type="button" aria-label="Reset camera orientation">⌂</button>
+        <button class="touch-action" type="button" aria-label="Orbit clockwise">↷</button>
+      </div>
       <div class="touch-actions">
         <button class="touch-action touch-secondary" type="button" aria-label="Cast or reel">
           <span class="touch-action-glyph" aria-hidden="true">🎣</span>
@@ -90,6 +98,11 @@ export class TouchControls {
     this.secondaryLabel = this.secondaryButton.querySelector<HTMLSpanElement>('.touch-action-label')!;
     this.primaryGlyph = this.primaryButton.querySelector<HTMLSpanElement>('.touch-action-glyph')!;
     this.chargeRing = this.primaryButton.querySelector<HTMLSpanElement>('.touch-charge-ring')!;
+    this.orbitButtons = this.root.querySelector<HTMLDivElement>('.touch-orbit')!;
+    const orbitDirections = [-1, 0, 1] as const;
+    this.orbitButtons.querySelectorAll('button').forEach((button, index) => {
+      button.addEventListener('click', () => this.callbacks.onOrbit(orbitDirections[index]));
+    });
 
     this.bindStick();
     this.bindLook();
@@ -108,6 +121,10 @@ export class TouchControls {
 
   get isVisible(): boolean {
     return this.visible;
+  }
+
+  setOrbitVisible(visible: boolean): void {
+    this.orbitButtons.hidden = !visible;
   }
 
   setMode(mode: TouchControlMode): void {

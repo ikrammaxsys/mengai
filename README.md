@@ -70,9 +70,11 @@ World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interactio
 
 ## Play
 
-- Open **Transport** at Pondside Shop to buy a horse or motorcycle. Open **Garage** from the HUD or press **B** to customise or summon your ride. See [Transportation](docs/TRANSPORTATION.md) for controls and configuration.
+- Open **Rides** at Pondside Shop to browse horses and motorcycles. Open **Garage** from the HUD or press **B** to customise or summon your ride. See [Transportation](docs/TRANSPORTATION.md) for controls and configuration.
 
-- Hold **W/S** (or Up/Down) to move forward/backward relative to your character. Hold **A/D** (or Left/Right) to continuously turn; the third-person camera follows behind your facing direction.
+- Hold **W/S** (or Up/Down) to move forward/backward and **A/D** (or Left/Right) to steer. The default third-person view follows behind your avatar. After you orbit, forward/back aligns with the screen as your avatar turns. Manual steering takes priority, and mounted rides retain their throttle and steering controls.
+- With the game focused, tap **Tab** to orbit clockwise 45° or hold it to keep rotating. Use **Shift+Tab** for counterclockwise rotation and **Home** to return behind the avatar. Scroll over the world to zoom. **Esc** from the canvas returns focus to the HUD for keyboard navigation. Chat fields and dialogs keep their usual Tab navigation.
+- Orbit is local to your camera. First-person, theater, painting, photobooth, Ferris wheel, bowling and arena views suspend the controls and preserve your orbit angle for the return to third person. You can orbit while casting or waiting for a bite. The reel minigame keeps its dedicated controls.
 - The island is now larger, with the playable boundary extended outward and more low-poly scenery and chickens across the expanded ground.
 - A cozy campfire clearing with a stone fire ring and log benches sits on the outer island. Press **C** or choose **Cook** on a Backpack fish while near the fire; it cooks for nine seconds, then active players within eight units receive a “Yummy!” bubble. Cooking consumes the Backpack fish but keeps its catch and leaderboard record.
 - Walk within four units of the pond edge and press **Space** to cast. The bait automatically targets the water and all players see the same arc and landing point.
@@ -88,8 +90,11 @@ World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interactio
 
 - Input is abstracted in `client/src/inputState.ts`. Keyboard/mouse and the touch controls write into the same `InputState`; movement, the arena and bowling only read from it.
 - On touch devices a floating stick appears wherever the left thumb lands (10% dead zone, analog speed). Push it forward/back to move and sideways to turn. Camera drag works by dragging anywhere on the 3D canvas.
+- The camera buttons above the touch actions rotate the view by 45° in either direction or reset it. They appear when touch controls and the island third-person camera are available.
 - The big right-hand button is contextual: pick up / throw stones, sit or stand, board the Ferris wheel, open the jukebox or theater, leave the arena at its exit portal, or throw a stone in the arena. In the bowling alley it is hold-to-charge (the ring shows power) and release to bowl. The smaller button casts/reels and holds the reel mini-game.
 - The ☰ menu button (top-left, below the room card) opens the HUD dock on phones. **Settings** cover touch controls (Auto / Always on / Off), left-handed layout, control size and opacity, vibration, graphics quality and fullscreen.
+- Your coin and scrap balances appear beside the minimap in the top-right corner. Zoom and expand controls sit below the map.
+- Open **Voice settings** from the HUD dock for microphone, proximity voice, and background music controls.
 - Hybrid devices reveal the controls after the first real touch. Portrait phones show a “rotate your phone” overlay; landscape is the recommended orientation.
 - The page uses `viewport-fit=cover`, `100dvh`, safe-area padding and `touch-action: none` on the render canvas so scrolling, pinch zoom and long-press menus do not interrupt play.
 - Performance: pixel ratio is capped at 2x (1.5x on coarse pointers, 1x with shadows off on Low). An auto-quality governor drops to Low when the frame rate stays under 40 FPS, and rendering pauses while the tab is hidden.
@@ -129,6 +134,7 @@ client/
   src/main.ts       UI, input, client prediction, and the single game frame loop
   src/inputState.ts Device-agnostic move/look/action state shared by all input sources
   src/touchControls.ts Floating stick, charge/action buttons and camera drag for touch
+  src/avatarCameraController.ts Third-person orbit, zoom and obstacle clearance
   src/mobileSupport.ts Touch detection, persisted settings, haptics, fullscreen and quality pacing
   src/network.ts    WebSocket client and protocol types
   src/voice.ts      Swappable LiveKit voice transport and Web Audio proximity audio

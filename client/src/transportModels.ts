@@ -17,6 +17,7 @@ export function createTransportModel(spec: TransportSpec, color: number) {
   const materials = [body, dark, leather, light, metal];
   function part(parent: THREE.Object3D, material: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, geometry: THREE.BufferGeometry = sphere): THREE.Mesh {
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.userData.sharedShopGeometry = true;
     mesh.position.set(x, y, z);
     mesh.scale.set(w, h, d);
     mesh.castShadow = true;
