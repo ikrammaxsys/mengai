@@ -9,8 +9,10 @@ Open **Garage** from the HUD or press **B**. Choose an owned ride, set its colou
 | WASD or arrow keys to drive and steer | Joystick to drive and steer |
 | Hold Shift for full speed | Hold Boost while moving |
 | Space to brake | Release the joystick to slow down |
-| E to mount or dismount | Contextual Mount or Dismount button |
+| L to summon, mount or dismount | Summon in Garage, then use the contextual Mount or Dismount button |
 | B to open Garage | Garage in the HUD menu |
+
+Press **L** while mounted to dismount, or near your parked ride to mount. Otherwise, **L** summons your active ride, your favourite, or the first ride you own, in that order.
 
 ## Configuration and network
 

@@ -785,6 +785,24 @@
           "weightKg": 6,
           "rarity": "epic",
           "timestamp": 1796087487779
+        },
+        {
+          "id": "258cd146-b3e0-40da-8026-6ac50f607d6f",
+          "playerId": "926f4e52-398c-47af-b381-2f8fd3ceb11d",
+          "playerName": "3",
+          "species": "rainbow-trout",
+          "weightKg": 1.23,
+          "rarity": "uncommon",
+          "timestamp": 1796088602591
+        },
+        {
+          "id": "03a03570-7313-49bf-8a10-4b31db332dba",
+          "playerId": "35364348-83bb-4ec0-bc13-fd46875c91e1",
+          "playerName": "3",
+          "species": "buntal",
+          "weightKg": 1.22,
+          "rarity": "uncommon",
+          "timestamp": 1796089288623
         }
       ],
       "players": {
@@ -1011,11 +1029,25 @@
               "rarity": "epic",
               "weightKg": 6,
               "caughtAt": 1796087487779
+            },
+            {
+              "catchId": "258cd146-b3e0-40da-8026-6ac50f607d6f",
+              "species": "rainbow-trout",
+              "rarity": "uncommon",
+              "weightKg": 1.23,
+              "caughtAt": 1796088602591
+            },
+            {
+              "catchId": "03a03570-7313-49bf-8a10-4b31db332dba",
+              "species": "buntal",
+              "rarity": "uncommon",
+              "weightKg": 1.22,
+              "caughtAt": 1796089288623
             }
           ],
           "ownerKeyHash": "e8630eb1428c794ed6214ac679b29b907ab729acc0c5b932bfc8ef226360615f",
           "shop": {
-            "coins": 999999999,
+            "coins": 999987999,
             "scrap": 999999999,
             "ownedItems": [
               "fishing-vest",
@@ -1028,7 +1060,8 @@
               "tide-bucket-hat",
               "kapchai",
               "classic-scooter",
-              "white-horse"
+              "white-horse",
+              "royal-black-horse"
             ],
             "equipped": {
               "head": "straw-hat",
@@ -1040,8 +1073,8 @@
               "chair": "fishing-chair"
             },
             "dailySold": {
-              "date": "2026-11-30",
-              "count": 5
+              "date": "2026-12-01",
+              "count": 0
             },
             "pinnedItem": null,
             "firstPurchase": true,
@@ -1227,6 +1260,19 @@
                   "scrap": 999999999
                 },
                 "at": 1796028279229
+              },
+              {
+                "id": "af5380ce-29b7-41e0-af9a-f9fb64bcd872",
+                "type": "purchase",
+                "itemId": "royal-black-horse",
+                "quantity": 1,
+                "coins": -12000,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999987999,
+                  "scrap": 999999999
+                },
+                "at": 1796088866224
               }
             ],
             "trophies": [],
