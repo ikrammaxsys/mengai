@@ -12,4 +12,4 @@ The world is a calm tropical gathering space for fishing and social play. Energy
 
 ## Economy and saves
 
-See [Economy and migration](ECONOMY.md) for the shop configuration, WebSocket messages, wallet rules, and legacy save-key provisioning.
+See [Economy and persistence](ECONOMY.md) for the shop configuration, WebSocket messages, wallet rules, and name-based save recovery.

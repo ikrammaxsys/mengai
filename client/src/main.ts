@@ -352,7 +352,6 @@ let inventoryItems: InventoryItem[] = [];
 let savedPaintings: SavedPainting[] = [];
 let shopData: ShopPlayerData | null = null;
 let shopConfig: ShopConfig | null = null;
-let currentSaveKey: string | null = null;
 let totalCaught = 0;
 let personalBestFish: InventoryItem | null = null;
 let collectionBests = new Map<FishSpeciesId, InventoryItem>();
@@ -1151,15 +1150,6 @@ qualitySelect.addEventListener('change', () => {
   performanceGovernor.reset();
   applyQualityPreference();
   saveMobileSettings(mobileSettings);
-});
-document.querySelector<HTMLButtonElement>('#copy-save-key')!.addEventListener('click', async () => {
-  if (!currentSaveKey) { showToast('Join a room to copy its save key.'); return; }
-  try {
-    await navigator.clipboard.writeText(currentSaveKey);
-    showToast('Save key copied. Keep it private.');
-  } catch {
-    showToast('Could not copy the save key. Open Mengai over HTTPS to try again.');
-  }
 });
 if (!fullscreenSupported()) {
   fullscreenToggle.classList.add('hidden');
@@ -2950,9 +2940,6 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       formError.textContent = '';
       const resumeKey = `mengai:resume:${encodeURIComponent(message.room)}:${encodeURIComponent(name.toLocaleLowerCase())}`;
       if (message.resumeToken) localStorage.setItem(resumeKey, message.resumeToken);
-      currentSaveKey = message.ownerKey ?? null;
-      if (currentSaveKey) localStorage.setItem(resumeKey.replace('mengai:resume:', 'mengai:owner:'), currentSaveKey);
-      document.querySelector<HTMLInputElement>('#save-key')!.value = '';
     },
     state: (players, serverTime) => {
       observeServerTime(serverTime);
@@ -3251,9 +3238,8 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
   paintingController.setNetwork(network);
   paintingController.setSaveHandler((title, imageData) => network.savePainting(currentRoom, voiceResumeToken, title, imageData));
   const resumeKey = `mengai:resume:${encodeURIComponent(room)}:${encodeURIComponent(name.toLocaleLowerCase())}`;
-  const inputKey = document.querySelector<HTMLInputElement>('#save-key')!.value.trim();
-  const ownerKey = inputKey || localStorage.getItem(resumeKey.replace('mengai:resume:', 'mengai:owner:')) || undefined;
-  network.connect(room, name, localStorage.getItem(resumeKey) ?? undefined, ownerKey);
+  localStorage.removeItem(resumeKey.replace('mengai:resume:', 'mengai:owner:'));
+  network.connect(room, name, localStorage.getItem(resumeKey) ?? undefined);
 }
 
 form.addEventListener('submit', (event) => {

@@ -24,11 +24,6 @@
           <input id="room" name="room" maxlength="24" autocomplete="off" placeholder="e.g. 42" required />
           <label for="name">Your name</label>
           <input id="name" name="name" maxlength="16" autocomplete="nickname" placeholder="What should we call you?" required />
-          <details class="save-key-restore">
-            <summary>Restore a save</summary>
-            <label for="save-key">Save key</label>
-            <input id="save-key" type="password" maxlength="43" autocomplete="off" spellcheck="false" />
-          </details>
           <p id="form-error" class="error" aria-live="polite"></p>
           <button id="join-button" type="submit">Join the pond <span aria-hidden="true">→</span></button>
         </form>
@@ -37,7 +32,7 @@
           <div id="room-list" class="room-list" aria-live="polite"><p class="rooms-empty">Loading rooms…</p></div>
           <button id="create-room" class="create-room-button" type="button">＋ Create a new room</button>
         </section>
-        <p class="footnote">This browser remembers your save key. <button id="whats-new-reopen-join" class="whats-new-inline-link" type="button">What’s new</button></p>
+        <p class="footnote">Progress is saved by room and name; names aren’t password-protected. <button id="whats-new-reopen-join" class="whats-new-inline-link" type="button">What’s new</button></p>
       </section>
 
       <section id="hud" class="hud hidden" aria-live="polite">
@@ -103,7 +98,6 @@
             <select id="quality-select"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
           </label>
           <button id="fullscreen-toggle" class="settings-fullscreen" type="button">Enter fullscreen</button>
-          <button id="copy-save-key" class="settings-fullscreen" type="button">Copy save key</button>
           <p class="settings-hint">iPhone: use Share → Add to Home Screen to play fullscreen.</p>
         </section>
         <div id="toast" class="toast" aria-live="assertive"></div>

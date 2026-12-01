@@ -238,7 +238,7 @@ export interface TheaterSignal {
 }
 
 type Handlers = {
-  joined: (message: { selfId: string; room: string; resumeToken: string; ownerKey?: string; serverTime: number; players: PlayerSnapshot[]; leaderboard: CatchEntry[]; personalBest: CatchEntry | null; stones: StoneSnapshot[]; campfireCooking: CampfireCooking | null; weather: WeatherSnapshot; chickens: ChickenSnapshot[]; crocodileScores: CrocodileScore[]; fastestSlayer: FastestSlayerRecord | null; theater: TheaterState; seatOccupancy: Record<string, string>; ferrisWheelStartedAt: number; bowlingBestScore?: number; shop?: ShopPlayerData; shopConfig?: ShopConfig }) => void;
+  joined: (message: { selfId: string; room: string; resumeToken: string; serverTime: number; players: PlayerSnapshot[]; leaderboard: CatchEntry[]; personalBest: CatchEntry | null; stones: StoneSnapshot[]; campfireCooking: CampfireCooking | null; weather: WeatherSnapshot; chickens: ChickenSnapshot[]; crocodileScores: CrocodileScore[]; fastestSlayer: FastestSlayerRecord | null; theater: TheaterState; seatOccupancy: Record<string, string>; ferrisWheelStartedAt: number; bowlingBestScore?: number; shop?: ShopPlayerData; shopConfig?: ShopConfig }) => void;
   state: (players: PlayerSnapshot[], serverTime: number) => void;
   playerJoined: (player: PlayerSnapshot, serverTime: number) => void;
   playerLeft: (playerId: string) => void;
@@ -336,7 +336,7 @@ export class Network {
 
   constructor(handlers: Handlers) { this.handlers = handlers; }
 
-  connect(room: string, name: string, resumeToken?: string, ownerKey?: string): void {
+  connect(room: string, name: string, resumeToken?: string): void {
     this.intentionalClose = false;
     this.socket?.close();
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -344,7 +344,7 @@ export class Network {
     const socket = new WebSocket(socketUrl);
     this.socket = socket;
     socket.addEventListener('open', () => {
-       this.send({ type: 'join', room, name, resumeToken, ownerKey });
+       this.send({ type: 'join', room, name, resumeToken });
       this.pingTimer = window.setInterval(() => {
         const id = ++this.pingId;
         this.pendingPings.set(id, Date.now());

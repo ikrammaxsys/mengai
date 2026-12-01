@@ -1,5 +1,5 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { dirname, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CampfireCooking, CatchEntry, Room } from './types.js';
@@ -21,8 +21,6 @@ export interface PlayerFishData {
 export interface PersistentGameDataStore {
   load(): Promise<void>;
   hydrateRoom(room: Room): void;
-  authorizeSave(roomId: string, playerName: string, ownerKey: string | undefined, hasLegacyPaintings: boolean): Promise<{ key: string } | { reason: string }>;
-  provisionSave(roomId: string, playerName: string, ownerKey: string): Promise<void>;
   playerFish(roomId: string, playerName: string): PlayerFishData;
   recordCrocodileKill(roomId: string, playerName: string): Promise<number>;
   recordCrocodileVictory(roomId: string, playerName: string, encounterId: string): Promise<{ count: number; shop: ShopPlayerData } | null>;
@@ -52,9 +50,6 @@ interface StoredPlayer {
   shop?: Partial<ShopPlayerData>;
   ownerKeyHash?: string;
 }
-
-const OWNER_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-const hashOwnerKey = (key: string): Buffer => createHash('sha256').update(key).digest();
 
 function recordTransaction(shop: ShopPlayerData, type: ShopTransaction['type'], itemId: string, quantity: number, coins = 0, scrap = 0): void {
   shop.transactions = [...shop.transactions, {
@@ -130,6 +125,7 @@ export class JsonGameDataStore implements PersistentGameDataStore {
         const shop = this.committedShop ? this.committedShop.rooms[roomId]?.[playerKey] : player.shop;
         player.shop = normalizeShopData(shop);
         if (!Array.isArray(player.inventory)) player.inventory = [];
+        delete player.ownerKeyHash;
       }
     }
     if (revision === undefined && hasEmbeddedShop) await this.writeData(this.data);
@@ -148,48 +144,6 @@ export class JsonGameDataStore implements PersistentGameDataStore {
       const previous = room.personalBests.get(key);
       if (!previous || entry.weightKg > previous.weightKg) room.personalBests.set(key, entry);
     }
-  }
-
-  authorizeSave(roomId: string, playerName: string, ownerKey: string | undefined, hasLegacyPaintings: boolean): Promise<{ key: string } | { reason: string }> {
-    return this.enqueue(async () => {
-      const room = this.room(roomId);
-      const name = normalizePlayerName(playerName);
-      const player = room.players[name];
-      if (player?.ownerKeyHash) {
-        const expected = Buffer.from(player.ownerKeyHash, 'hex');
-        if (ownerKey && OWNER_KEY_PATTERN.test(ownerKey) && expected.length === 32 && timingSafeEqual(hashOwnerKey(ownerKey), expected)) {
-          return { key: ownerKey };
-        }
-        return { reason: 'That name is already taken in this room. Enter its save key to continue.' };
-      }
-      const historicalCatch = room.catches.some((entry) => normalizePlayerName(entry.playerName) === name);
-      if (player || hasLegacyPaintings || historicalCatch) {
-        return { reason: 'An existing save uses that name. Ask the server operator for its migration key.' };
-      }
-      if (ownerKey) return { reason: 'This room has no save for that key. Clear the key to create a new save.' };
-      const key = randomBytes(32).toString('base64url');
-      await this.storeSaveOwner(roomId, name, key);
-      return { key };
-    });
-  }
-
-  provisionSave(roomId: string, playerName: string, ownerKey: string): Promise<void> {
-    if (!OWNER_KEY_PATTERN.test(ownerKey)) throw new Error('Supply a 43-character base64url save key.');
-    return this.enqueue(() => this.storeSaveOwner(roomId, normalizePlayerName(playerName), ownerKey));
-  }
-
-  private async storeSaveOwner(roomId: string, name: string, ownerKey: string): Promise<void> {
-    const room = this.room(roomId);
-    const existing = room.players[name];
-    const ownerKeyHash = hashOwnerKey(ownerKey).toString('hex');
-    const owned = { ...(existing ?? { inventory: [] }), ownerKeyHash };
-    const snapshot: StoredGameData = {
-      ...this.data,
-      rooms: { ...this.data.rooms, [roomId]: { ...room, players: { ...room.players, [name]: owned } } },
-    };
-    await this.writeData(snapshot);
-    if (existing) existing.ownerKeyHash = ownerKeyHash;
-    else room.players[name] = owned;
   }
 
   playerFish(roomId: string, playerName: string): PlayerFishData {
