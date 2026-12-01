@@ -909,8 +909,7 @@ function togglePaintingMode(): void {
 }
 
 /**
- * Contextual "primary" action, shared by the touch button and mirroring the
- * keyboard E shortcut: stones, seats, Ferris wheel, theater and arena portal.
+ * The primary touch button combines the ride shortcut with contextual interactions.
  */
 function performPrimaryAction(): void {
   if (transportContextAction()) return;
@@ -1935,6 +1934,25 @@ function transportContextAction(): boolean {
   scene.unlockTransportAudio();
   return true;
 }
+
+function summonTransportShortcut(): boolean {
+  const wallet = shopData;
+  if (!joined || !wallet || !shopConfig || !shopModal.classList.contains('hidden')
+    || arenaMode || bowlingMode.isActive || paintingController.isActive() || scene.fishingState() !== 'idle'
+    || scene.seatedSeatId || scene.isFerrisRiding || theater.isFocused || theater.isMenuOpen) return false;
+
+  const ownedRides = shopConfig.items.filter((item) => item.transport && wallet.ownedItems.includes(item.id));
+  const activeRideId = roomPlayers.get(selfId)?.transport?.itemId;
+  const ride = ownedRides.find((item) => item.id === activeRideId)
+    ?? ownedRides.find((item) => item.id === wallet.favouriteTransport)
+    ?? ownedRides[0];
+  if (!ride) return false;
+
+  network.transport('summon', ride.id);
+  scene.unlockTransportAudio();
+  return true;
+}
+
 transportPrompt.addEventListener('click', transportContextAction);
 
 function openGarage(): void {
@@ -2325,7 +2343,7 @@ function renderTransport(wallet: ShopPlayerData, config: ShopConfig, garage: boo
   };
   if (garage) {
     const controls = document.createElement('p');
-    controls.textContent = touchDeviceLayout ? 'Use the joystick to steer. Hold Boost while moving.' : 'WASD to steer, Shift to boost, Space to brake, E to mount or dismount.';
+    controls.textContent = touchDeviceLayout ? 'Use the joystick to steer. Hold Boost while moving.' : 'WASD to steer, Shift to boost, Space to brake, L to summon, mount or dismount.';
     card.append(controls);
     const colorLabel = document.createElement('label');
     colorLabel.className = 'transport-colors';
@@ -3464,13 +3482,14 @@ window.addEventListener('keydown', (event) => {
     }
     return;
   }
-  if (event.key === 'Tab' || event.key === 'Home') {
+  if (event.key === 'Tab') return;
+  if (event.code === 'BracketLeft' || event.code === 'BracketRight' || event.code === 'Backslash') {
     if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey
       || !hasOrbitKeyboardFocus() || !canOrbitCamera()) return;
     event.preventDefault();
     if (!event.repeat) {
-      if (event.key === 'Home') scene.avatarCamera.reset();
-      else scene.avatarCamera.press(event.shiftKey ? -1 : 1);
+      if (event.code === 'Backslash') scene.avatarCamera.reset();
+      else scene.avatarCamera.press(event.code === 'BracketLeft' ? -1 : 1);
     }
     return;
   }
@@ -3547,7 +3566,11 @@ window.addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = keyNames[event.key] ?? event.key.toLowerCase();
   if (key === 'b' && joined && !event.repeat) { event.preventDefault(); openGarage(); return; }
-  if (key === 'e' && !event.repeat && transportContextAction()) { event.preventDefault(); return; }
+  if (key === 'l' && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey
+    && (transportContextAction() || summonTransportShortcut())) {
+    event.preventDefault();
+    return;
+  }
   if (roomPlayers.get(selfId)?.transport?.mounted && (key === 'space' || key === 'shift')) {
     event.preventDefault();
     keys.add(key);
@@ -3667,7 +3690,7 @@ window.addEventListener('keydown', (event) => {
     toggleExpandedMap();
     return;
   }
-  if (key === 'l' && joined && !event.repeat) {
+  if (key === 'k' && joined && !event.repeat && !event.ctrlKey && !event.altKey && !event.metaKey) {
     event.preventDefault();
     setOpenSidePanel(openSidePanel === 'leaderboard' ? null : 'leaderboard');
     return;
@@ -3746,7 +3769,10 @@ window.addEventListener('keydown', (event) => {
   keys.add(key);
 });
 window.addEventListener('keyup', (event) => {
-  if (event.key === 'Tab') scene.avatarCamera.release();
+  if ((event.code === 'BracketLeft' || event.code === 'BracketRight') && scene.avatarCamera.isHeld) {
+    if (hasOrbitKeyboardFocus() && canOrbitCamera()) scene.avatarCamera.release(event.code === 'BracketLeft' ? -1 : 1);
+    else scene.avatarCamera.cancel();
+  }
   if (jukebox.isOpen) return;
   if (bowlingMode.handleKeyUp(event)) return;
   if (event.key.toLowerCase() === 'v' && voice.isPushToTalk) void voice.setPushToTalkHeld(false);
@@ -3760,6 +3786,9 @@ window.addEventListener('keyup', (event) => {
     return;
   }
   keys.delete(key);
+});
+window.addEventListener('focusin', () => {
+  if (!hasOrbitKeyboardFocus()) scene.avatarCamera.cancel();
 });
 window.addEventListener('blur', () => {
   scene.avatarCamera.cancel();
@@ -3847,7 +3876,7 @@ function animate(now: number): void {
     if (now - lastTransportInputAt >= 50) {
       const blocked = !shopModal.classList.contains('hidden') || isPageHidden;
       network.transportInput(blocked ? 0 : input.forward, blocked ? 0 : input.turn,
-        !blocked && ((keys.has('shift') && !scene.avatarCamera.isReverseHeld) || input.isHeld('secondary')), blocked || keys.has('space'));
+        !blocked && (keys.has('shift') || input.isHeld('secondary')), blocked || keys.has('space'));
       lastTransportInputAt = now;
     }
   } else if (joined && !paintingController.isActive() && !arenaMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {

@@ -70,10 +70,10 @@ World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interactio
 
 ## Play
 
-- Open **Rides** at Pondside Shop to browse horses and motorcycles. Open **Garage** from the HUD or press **B** to customise or summon your ride. See [Transportation](docs/TRANSPORTATION.md) for controls and configuration.
+- Open **Rides** at Pondside Shop to browse horses and motorcycles. Open **Garage** from the HUD or press **B** to customise or summon your ride. Press **L** to summon, mount or dismount. See [Transportation](docs/TRANSPORTATION.md) for controls and configuration.
 
 - Hold **W/S** (or Up/Down) to move forward/backward and **A/D** (or Left/Right) to steer. The default third-person view follows behind your avatar. After you orbit, forward/back aligns with the screen as your avatar turns. Manual steering takes priority, and mounted rides retain their throttle and steering controls.
-- With the game focused, tap **Tab** to orbit clockwise 45° or hold it to keep rotating. Use **Shift+Tab** for counterclockwise rotation and **Home** to return behind the avatar. Scroll over the world to zoom. **Esc** from the canvas returns focus to the HUD for keyboard navigation. Chat fields and dialogs keep their usual Tab navigation.
+- With the game focused, tap `[` to orbit left or `]` to orbit right in 45° steps. Hold either key to keep rotating. Press `\` to return behind the avatar. Scroll over the world to zoom. **Esc** from the canvas returns focus to the HUD for keyboard navigation.
 - Orbit is local to your camera. First-person, theater, painting, photobooth, Ferris wheel, bowling and arena views suspend the controls and preserve your orbit angle for the return to third person. You can orbit while casting or waiting for a bite. The reel minigame keeps its dedicated controls.
 - The island is now larger, with the playable boundary extended outward and more low-poly scenery and chickens across the expanded ground.
 - A cozy campfire clearing with a stone fire ring and log benches sits on the outer island. Press **C** or choose **Cook** on a Backpack fish while near the fire; it cooks for nine seconds, then active players within eight units receive a “Yummy!” bubble. Cooking consumes the Backpack fish but keeps its catch and leaderboard record.
@@ -81,7 +81,7 @@ World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interactio
 - When the bobber bites, press **Space** within 1.5 seconds to start the gentle reel challenge. Hold Space to lift the marker and release to let it sink; keep it in the green until the meter fills. Losing the meter releases the fish without affecting pity.
 - Test reel difficulty with `?reelDifficulty=0` (easiest) or `?reelDifficulty=1` (hardest). Quick reaction to the bite still improves rare-fish odds.
 - Catches use five procedural low-poly species, log-normal weights, depth-based odds, a variety modifier, and bad-luck protection. Each room shows the top ten catches and each player’s personal best.
-- Catch records and room leaderboards persist in `server/data/pond-data.json`. Releasing or selling a fish removes it from the Backpack and retains its historical record. Set `GAME_DATA_FILE` to use another JSON path. Save keys authenticate returning players. See [Pondside Shop and save keys](docs/ECONOMY.md) for shop settings, protocol and migration.
+- Press **K** to toggle the leaderboard. Catch records and room leaderboards persist in `server/data/pond-data.json`. Releasing or selling a fish removes it from the Backpack and retains its historical record. Set `GAME_DATA_FILE` to use another JSON path. Save keys authenticate returning players. See [Pondside Shop and save keys](docs/ECONOMY.md) for shop settings, protocol and migration.
 - Press **Enter** anywhere in the game to open and focus the room chat; press Enter again to send. Messages also appear briefly above the sender and stay in the right-side chat log (up to 240 characters per message).
 - Your room, player count, and connection status are shown at the top of the screen.
 - Movement is predicted locally for immediate controls. Position snapshots are buffered and interpolated for other players, while the server validates movement and sends corrections for invalid transforms.
