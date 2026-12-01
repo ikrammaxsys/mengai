@@ -32,6 +32,8 @@ update(1);
 near(position.distanceTo(defaultPosition), 0);
 
 camera.press(1);
+camera.release(-1);
+assert.equal(camera.isHeld, true);
 let revolution = 0;
 let previousHeading = camera.movementHeading!;
 for (let frame = 0; frame < 240; frame++) {

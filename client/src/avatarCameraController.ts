@@ -20,7 +20,6 @@ export class AvatarCameraController {
 
   get movementHeading(): number | null { return this.orbiting ? this.heading : null; }
   get isHeld(): boolean { return this.held !== null; }
-  get isReverseHeld(): boolean { return this.held?.direction === -1; }
 
   step(direction: OrbitDirection): void {
     this.orbiting = true;
@@ -33,7 +32,8 @@ export class AvatarCameraController {
     this.held = { direction, seconds: 0, continuous: false };
   }
 
-  release(): void {
+  release(direction?: OrbitDirection): void {
+    if (direction !== undefined && direction !== this.held?.direction) return;
     if (this.held?.continuous) this.targetHeading = this.heading;
     this.held = null;
   }
