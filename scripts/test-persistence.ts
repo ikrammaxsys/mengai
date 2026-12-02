@@ -107,7 +107,7 @@ try {
   assert.equal(await economy.sellTrophy('pond', 'River', 'first-round'), null);
   const coins = wallet().coins;
   const purchase = await economy.buyItem('pond', 'River', hat.id);
-  assert.equal(purchase.ok, true, purchase.reason);
+  assert.equal(purchase.ok, true, purchase.reason ?? 'expected purchase to succeed');
   assert.equal(purchase.shop.coins, coins - hat.price);
   assert.equal((await economy.buyItem('pond', 'River', hat.id)).ok, false);
   assert.equal((await economy.equipItem('pond', 'River', 'head', hat.id)).ok, true);
