@@ -1166,6 +1166,7 @@ function houseSnapshot(room: Room, now = Date.now()): HouseSnapshot {
       hasPet: entry.hasPet,
       seatedSeatId: entry.houseSeatId,
       hasAccessCard: entry.hasHouseAccessCard,
+      equipped: { ...entry.shop.equipped },
     }));
   return {
     roomId: room.id,

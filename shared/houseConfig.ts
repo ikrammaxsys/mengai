@@ -286,6 +286,7 @@ export interface HousePlayerSnapshot {
   hasPet: boolean;
   seatedSeatId: string | null;
   hasAccessCard: boolean;
+  equipped?: Record<string, string | null>;
 }
 
 export interface HouseSnapshot {
