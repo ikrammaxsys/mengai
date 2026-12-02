@@ -9,6 +9,7 @@ import { TokenVerifier } from 'livekit-server-sdk';
 
 const port = 3301;
 const dataFile = join(tmpdir(), `mengai-smoke-${process.pid}.json`);
+const shopDataFile = join(tmpdir(), `mengai-smoke-${process.pid}.shop.json`);
 const paintingDataFile = join(tmpdir(), `mengai-smoke-paintings-${process.pid}.json`);
 let serverOutput = '';
 function startServer() {
@@ -432,7 +433,7 @@ try {
   river.close();
   await delay(150);
   const returning = await connect();
-  returning.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: riverJoined.resumeToken, ownerKey: riverJoined.ownerKey }));
+  returning.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: riverJoined.resumeToken }));
   const returned = await waitFor(returning, 'joined');
   assert.equal(returned.selfId, riverJoined.selfId, 'reconnect should reclaim the same player ID');
   const returnedPlayer = returned.players.find((player) => player.id === returned.selfId);
@@ -449,7 +450,7 @@ try {
   returning.close();
   await delay(100);
   const paintingResume = await connect();
-  paintingResume.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: returned.resumeToken, ownerKey: riverJoined.ownerKey }));
+  paintingResume.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', resumeToken: returned.resumeToken }));
   const paintingResumedJoin = await waitFor(paintingResume, 'joined');
   assert.equal(paintingResumedJoin.players.find((player) => player.id === paintingResumedJoin.selfId)?.holdingPainting?.id, painting.id,
     'reconnect should restore the held painting in the room snapshot');
@@ -461,9 +462,8 @@ try {
   server = startServer();
   const afterRestart = await connect();
   afterRestart.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River' }));
-  await waitFor(afterRestart, 'error', (message) => /save key/i.test(message.message));
-  afterRestart.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River', ownerKey: riverJoined.ownerKey }));
   const restartedJoin = await waitFor(afterRestart, 'joined');
+  assert.equal(restartedJoin.ownerKey, undefined, 'join response no longer exposes a save key');
   assert.ok(restartedJoin.leaderboard.some((entry) => entry.id === caught.entry.id), 'server restart should reload room leaderboard history');
   assert.equal(restartedJoin.personalBest.id, caught.entry.id, 'server restart should reload personal best');
   const restartedInventory = await waitFor(afterRestart, 'inventory_sync');
@@ -601,6 +601,8 @@ try {
   stopServer(server);
   await rm(dataFile, { force: true });
   await rm(`${dataFile}.${server.pid}.tmp`, { force: true });
+  await rm(shopDataFile, { force: true });
+  await rm(`${shopDataFile}.${server.pid}.tmp`, { force: true });
   await rm(paintingDataFile, { force: true });
   await rm(`${paintingDataFile}.${server.pid}.tmp`, { force: true });
 }

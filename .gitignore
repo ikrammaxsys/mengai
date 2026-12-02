@@ -7,3 +7,4 @@ cache/
 logs/
 cookies*.txt
 server/data/*
+!server/data/shop-data.json

@@ -16,16 +16,16 @@ The `feature/soft-low-poly-revamp` branch combines the painting-enabled `main` w
 
 - Purchases, sales, unlocks and equipment ownership are validated by the server. Every fish species and the last catch of each species can be sold. Favourite catches stay locked until unlocked. Sale quotes show the wallet after the sale and use current server prices.
 - Economy operations commit wallet and inventory together. Sale retries cannot remove an already sold catch, and the same trophy encounter cannot be credited twice to the same player. The shop keeps the most recent 100 transaction entries.
-- Equipment and chair state synchronize through public player snapshots. Wallet, ownership, save keys, trophies, and transaction history stay private.
+- Equipment and chair state synchronize through public player snapshots. Wallet, ownership, trophies, and transaction history stay private.
 - The shop has a committed, validated fallback configuration. Players in active instances or private islands cannot use the shared-world stall remotely.
-- The save-key migration is additive. Operators provision existing saves only after verifying the owner, and the provisioning command backs up the existing file. No live player store was migrated during development. See [Economy and migration](ECONOMY.md).
+- Player saves are identified by room and normalized name; display names are not authenticated. No live player store was migrated during development. See [Economy and persistence](ECONOMY.md).
 
 ## Validation and performance
 
 | Check | Result |
 | --- | --- |
 | `npm run build` | TypeScript and Vite build passed. Vite reports a main bundle above 500 kB. |
-| `npm test` | Unit and WebSocket checks passed, including painting persistence and holding, existing gameplay, reconnect, restart with a save key, and shop proximity rejection. |
+| `npm test` | Unit and WebSocket checks passed, including painting persistence and holding, existing gameplay, reconnect, name-based save recovery after restart, and shop proximity rejection. |
 | Economy persistence | Verified exact and bulk quotes, locked and protected catches, scrap, tiers, purchases, equipment, trophy deduplication, and a write failure that left existing state intact. |
 | Legacy provisioning | Verified on an isolated legacy JSON file. The balance survived, a key hash was written, and a backup was created. |
 | Desktop Chromium | Verified room join, movement to the stall, opening the shop, purchase, equip, history, and avatar rotation. |
@@ -38,4 +38,4 @@ The report's browser captures use temporary test rooms and wallets. [Known issue
 
 Modified the client entry page, `main.ts`, `scene.ts`, `network.ts`, `style.css`, `minimap.ts`, and `weatherEffects.ts`. Server changes are in `arenas.ts`, `index.ts`, `persistence.ts`, `rooms.ts`, and `types.ts`. Updated the shared fish and weather definitions, persistence tests, WebSocket smoke suite, `.env.example` and `README.md`.
 
-Added `client/src/accessoryModels.ts`, `client/src/wardrobePreview.ts`, `shared/shop.ts`, `shared/visualTheme.ts`, `server/src/shop.ts`, `server/config/shop-config.json`, and `scripts/provision-save-key.ts`. Added the changelog, pending tasks, project context, economy documentation, known issues, and this report.
+Added `client/src/accessoryModels.ts`, `client/src/wardrobePreview.ts`, `shared/shop.ts`, `shared/visualTheme.ts`, `server/src/shop.ts`, and `server/config/shop-config.json`. Added the changelog, pending tasks, project context, economy documentation, known issues, and this report.

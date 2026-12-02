@@ -1564,19 +1564,7 @@ wss.on('connection', (socket) => {
         return;
       }
       const resumeToken = typeof message.resumeToken === 'string' ? message.resumeToken : undefined;
-      const ownerKey = typeof message.ownerKey === 'string' ? message.ownerKey : undefined;
-      let ownership: Awaited<ReturnType<PersistentGameDataStore['authorizeSave']>>;
-      try {
-        ownership = await persistentData.authorizeSave(roomId, name, ownerKey, paintingStore.list(roomId, name).length > 0);
-      } catch {
-        send(socket, { type: 'error', message: 'The server could not open your save. Please try again.' });
-        return;
-      }
       if (memberships.has(socket) || socket.readyState !== WebSocket.OPEN) return;
-      if ('reason' in ownership) {
-        send(socket, { type: 'error', message: ownership.reason });
-        return;
-      }
       const result = rooms.createPlayer(roomId, name, socket, resumeToken);
       if (typeof result === 'string') {
         send(socket, { type: 'error', message: result });
@@ -1602,7 +1590,7 @@ wss.on('connection', (socket) => {
         player.holdingPainting = paintingStore.get(roomId, player.name, player.resumeHoldingPaintingId);
         player.resumeHoldingPaintingId = null;
       }
-      send(socket, { ...roomSnapshot(room, player), ownerKey: ownership.key });
+      send(socket, roomSnapshot(room, player));
       send(socket, jukeboxState(room));
       send(socket, { type: 'inventory_sync', items: inventory, totalCaught: inventoryStore.totalCaught(player.id), personalBest: inventoryStore.personalBest(player.id), collection: inventoryStore.collection(player.id) });
       if (player.holdingFish) broadcast(room, { type: 'player_holding', playerId: player.id, fish: player.holdingFish }, socket);

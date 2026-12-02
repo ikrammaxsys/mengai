@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CampfireCooking, CatchEntry, Room } from '../server/src/types.js';
@@ -70,16 +70,11 @@ try {
     { ...records[1], catchId: 'junk', species: 'kasut-lama', kind: 'junk' },
   ];
   await writeFile(economyPath, JSON.stringify({
-    version: 1, rooms: { pond: { catches: [], players: { river: { inventory: legacyCatches, crocodilesSlain: 4 } } } },
+    version: 1, rooms: { pond: { catches: [], players: { river: { inventory: legacyCatches, crocodilesSlain: 4, ownerKeyHash: 'legacy-hash' } } } },
   }));
   const economy = new JsonGameDataStore(economyPath);
   await economy.load();
-  const legacyAccess = await economy.authorizeSave('pond', 'River', undefined, false);
-  assert.ok('reason' in legacyAccess && /migration key/i.test(legacyAccess.reason));
-  const testKey = 'A'.repeat(43);
-  await economy.provisionSave('pond', 'River', testKey);
-  assert.deepEqual(await economy.authorizeSave('pond', 'River', testKey, false), { key: testKey });
-  assert.ok('reason' in await economy.authorizeSave('pond', 'River', 'B'.repeat(43), false));
+  assert.deepEqual(economy.playerFish('pond', 'River').items, legacyCatches, 'legacy saves restore directly by room and name');
   const wallet = () => economy.playerEconomy('pond', 'River');
   assert.deepEqual(wallet().trophies, [], 'old kill counts do not create trophies');
   assert.deepEqual(wallet().transactions, []);
@@ -87,6 +82,8 @@ try {
   assert.equal((await economy.buyItem('pond', 'River', hat.id)).ok, false, 'insufficient funds');
   assert.equal((await economy.equipItem('pond', 'River', 'head', hat.id)).ok, false, 'unowned equipment');
   await economy.setFavourite('pond', 'River', 'favourite', true);
+  const savedLegacyData = JSON.parse(await readFile(economyPath, 'utf8'));
+  assert.equal(savedLegacyData.rooms.pond.players.river.ownerKeyHash, undefined, 'obsolete save-key hashes are removed on the next save');
   assert.throws(() => economy.quoteSale('pond', 'River', ['favourite']), /protected/);
   assert.equal(await economy.releaseFish('pond', 'River', 'favourite'), false);
   const single = economy.quoteSale('pond', 'River', ['sale-one']);
@@ -110,13 +107,12 @@ try {
   assert.equal(await economy.sellTrophy('pond', 'River', 'first-round'), null);
   const coins = wallet().coins;
   const purchase = await economy.buyItem('pond', 'River', hat.id);
-  assert.equal(purchase.ok, true);
+  assert.equal(purchase.ok, true, purchase.reason);
   assert.equal(purchase.shop.coins, coins - hat.price);
   assert.equal((await economy.buyItem('pond', 'River', hat.id)).ok, false);
   assert.equal((await economy.equipItem('pond', 'River', 'head', hat.id)).ok, true);
   const restoredEconomy = new JsonGameDataStore(economyPath);
   await restoredEconomy.load();
-  assert.deepEqual(await restoredEconomy.authorizeSave('pond', 'River', testKey, false), { key: testKey });
   assert.deepEqual(restoredEconomy.playerEconomy('pond', 'River'), wallet());
   assert.equal(await restoredEconomy.recordCrocodileVictory('pond', 'River', 'first-round'), null, 'sold trophy keeps its encounter receipt');
 
@@ -134,6 +130,30 @@ try {
   await transportReload.load();
   assert.ok(transportReload.playerEconomy('pond', 'River').ownedItems.includes('brown-horse'));
   assert.equal(transportReload.playerEconomy('pond', 'River').transportColors?.['brown-horse'], 1);
+
+  const pondSave = JSON.parse(await readFile(economyPath, 'utf8'));
+  const shopSave = JSON.parse(await readFile(transportReload.shopFilePath, 'utf8'));
+  assert.equal(pondSave.rooms.pond.players.river.shop, undefined);
+  const savedShop = shopSave.snapshots.find(({ revision }: { revision: string }) => revision === pondSave.shopRevision);
+  assert.ok(savedShop.rooms.pond.river.transactions.some(({ type, itemId }: { type: string; itemId: string }) => type === 'purchase' && itemId === 'brown-horse'));
+
+  // A shop snapshot written ahead of the pond file is ignored on restart.
+  shopSave.snapshots.push({ revision: 'uncommitted', rooms: { pond: { river: { ownedItems: [] } } } });
+  await writeFile(transportReload.shopFilePath, JSON.stringify(shopSave));
+  await transportReload.load();
+  assert.deepEqual(transportReload.playerEconomy('pond', 'River'), rides);
+
+  const legacyPath = join(directory, 'legacy.json');
+  delete pondSave.shopRevision;
+  pondSave.rooms.pond.players.river.shop = rides;
+  await writeFile(legacyPath, JSON.stringify(pondSave));
+  const migrated = new JsonGameDataStore(legacyPath);
+  await migrated.load();
+  const migratedPond = JSON.parse(await readFile(legacyPath, 'utf8'));
+  assert.equal(migratedPond.rooms.pond.players.river.shop, undefined);
+  const migratedReload = new JsonGameDataStore(legacyPath);
+  await migratedReload.load();
+  assert.deepEqual(migratedReload.playerEconomy('pond', 'River'), rides);
 
   const rooms = new Rooms();
   const rider = rooms.createPlayer('transport-test', 'Rider', {} as never);

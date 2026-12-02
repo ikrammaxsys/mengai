@@ -1,6 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { dirname } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { dirname, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CampfireCooking, CatchEntry, Room } from './types.js';
 import type { CatchRecord } from './inventory.js';
@@ -21,8 +21,6 @@ export interface PlayerFishData {
 export interface PersistentGameDataStore {
   load(): Promise<void>;
   hydrateRoom(room: Room): void;
-  authorizeSave(roomId: string, playerName: string, ownerKey: string | undefined, hasLegacyPaintings: boolean): Promise<{ key: string } | { reason: string }>;
-  provisionSave(roomId: string, playerName: string, ownerKey: string): Promise<void>;
   playerFish(roomId: string, playerName: string): PlayerFishData;
   recordCrocodileKill(roomId: string, playerName: string): Promise<number>;
   recordCrocodileVictory(roomId: string, playerName: string, encounterId: string): Promise<{ count: number; shop: ShopPlayerData } | null>;
@@ -53,9 +51,6 @@ interface StoredPlayer {
   ownerKeyHash?: string;
 }
 
-const OWNER_KEY_PATTERN = /^[A-Za-z0-9_-]{43}$/;
-const hashOwnerKey = (key: string): Buffer => createHash('sha256').update(key).digest();
-
 function recordTransaction(shop: ShopPlayerData, type: ShopTransaction['type'], itemId: string, quantity: number, coins = 0, scrap = 0): void {
   shop.transactions = [...shop.transactions, {
     id: randomUUID(), type, itemId, quantity, coins, scrap,
@@ -72,7 +67,20 @@ interface StoredRoom {
 
 interface StoredGameData {
   version: 1;
+  shopRevision?: string;
   rooms: Record<string, StoredRoom>;
+}
+
+type StoredShopRooms = Record<string, Record<string, Partial<ShopPlayerData>>>;
+
+interface StoredShopSnapshot {
+  revision: string;
+  rooms: StoredShopRooms;
+}
+
+interface StoredShopData {
+  version: 1;
+  snapshots: StoredShopSnapshot[];
 }
 
 export const DEFAULT_GAME_DATA_FILE = fileURLToPath(new URL('../data/pond-data.json', import.meta.url));
@@ -80,8 +88,13 @@ export const DEFAULT_GAME_DATA_FILE = fileURLToPath(new URL('../data/pond-data.j
 export class JsonGameDataStore implements PersistentGameDataStore {
   private data: StoredGameData = { version: 1, rooms: {} };
   private writeQueue: Promise<void> = Promise.resolve();
+  private committedShop?: StoredShopSnapshot;
+  readonly shopFilePath: string;
 
-  constructor(private readonly filePath = process.env.GAME_DATA_FILE || DEFAULT_GAME_DATA_FILE) {}
+  constructor(private readonly filePath = process.env.GAME_DATA_FILE || DEFAULT_GAME_DATA_FILE) {
+    const { dir, base, name, ext } = parse(filePath);
+    this.shopFilePath = join(dir, base === 'pond-data.json' ? 'shop-data.json' : `${name}.shop${ext || '.json'}`);
+  }
 
   async load(): Promise<void> {
     let raw: string;
@@ -97,12 +110,25 @@ export class JsonGameDataStore implements PersistentGameDataStore {
       throw new Error(`Unsupported or invalid game data file: ${this.filePath}`);
     }
     this.data = parsed as StoredGameData;
-    for (const room of Object.values(this.data.rooms)) {
+    const revision = this.data.shopRevision;
+    if (revision !== undefined) {
+      const shopData = JSON.parse(await readFile(this.shopFilePath, 'utf8')) as StoredShopData;
+      this.committedShop = shopData?.version === 1 && Array.isArray(shopData.snapshots)
+        ? shopData.snapshots.find((snapshot) => snapshot?.revision === revision)
+        : undefined;
+      if (!this.committedShop?.rooms) throw new Error(`No matching shop revision in ${this.shopFilePath}`);
+    }
+    let hasEmbeddedShop = false;
+    for (const [roomId, room] of Object.entries(this.data.rooms)) {
       for (const [playerKey, player] of Object.entries(room.players)) {
-        player.shop = normalizeShopData(player.shop);
+        hasEmbeddedShop ||= player.shop !== undefined;
+        const shop = this.committedShop ? this.committedShop.rooms[roomId]?.[playerKey] : player.shop;
+        player.shop = normalizeShopData(shop);
         if (!Array.isArray(player.inventory)) player.inventory = [];
+        delete player.ownerKeyHash;
       }
     }
+    if (revision === undefined && hasEmbeddedShop) await this.writeData(this.data);
   }
 
   hydrateRoom(room: Room): void {
@@ -118,48 +144,6 @@ export class JsonGameDataStore implements PersistentGameDataStore {
       const previous = room.personalBests.get(key);
       if (!previous || entry.weightKg > previous.weightKg) room.personalBests.set(key, entry);
     }
-  }
-
-  authorizeSave(roomId: string, playerName: string, ownerKey: string | undefined, hasLegacyPaintings: boolean): Promise<{ key: string } | { reason: string }> {
-    return this.enqueue(async () => {
-      const room = this.room(roomId);
-      const name = normalizePlayerName(playerName);
-      const player = room.players[name];
-      if (player?.ownerKeyHash) {
-        const expected = Buffer.from(player.ownerKeyHash, 'hex');
-        if (ownerKey && OWNER_KEY_PATTERN.test(ownerKey) && expected.length === 32 && timingSafeEqual(hashOwnerKey(ownerKey), expected)) {
-          return { key: ownerKey };
-        }
-        return { reason: 'That name is already taken in this room. Enter its save key to continue.' };
-      }
-      const historicalCatch = room.catches.some((entry) => normalizePlayerName(entry.playerName) === name);
-      if (player || hasLegacyPaintings || historicalCatch) {
-        return { reason: 'An existing save uses that name. Ask the server operator for its migration key.' };
-      }
-      if (ownerKey) return { reason: 'This room has no save for that key. Clear the key to create a new save.' };
-      const key = randomBytes(32).toString('base64url');
-      await this.storeSaveOwner(roomId, name, key);
-      return { key };
-    });
-  }
-
-  provisionSave(roomId: string, playerName: string, ownerKey: string): Promise<void> {
-    if (!OWNER_KEY_PATTERN.test(ownerKey)) throw new Error('Supply a 43-character base64url save key.');
-    return this.enqueue(() => this.storeSaveOwner(roomId, normalizePlayerName(playerName), ownerKey));
-  }
-
-  private async storeSaveOwner(roomId: string, name: string, ownerKey: string): Promise<void> {
-    const room = this.room(roomId);
-    const existing = room.players[name];
-    const ownerKeyHash = hashOwnerKey(ownerKey).toString('hex');
-    const owned = { ...(existing ?? { inventory: [] }), ownerKeyHash };
-    const snapshot: StoredGameData = {
-      ...this.data,
-      rooms: { ...this.data.rooms, [roomId]: { ...room, players: { ...room.players, [name]: owned } } },
-    };
-    await this.writeData(snapshot);
-    if (existing) existing.ownerKeyHash = ownerKeyHash;
-    else room.players[name] = owned;
   }
 
   playerFish(roomId: string, playerName: string): PlayerFishData {
@@ -524,14 +508,37 @@ export class JsonGameDataStore implements PersistentGameDataStore {
   }
 
   private async writeData(data: StoredGameData): Promise<void> {
+    const shopRooms: [string, StoredShopRooms[string]][] = [];
+    const rooms = Object.fromEntries(Object.entries(data.rooms).map(([roomId, room]) => {
+      const shops: [string, Partial<ShopPlayerData>][] = [];
+      const players = Object.fromEntries(Object.entries(room.players).map(([key, { shop: playerShop, ...player }]) => {
+        if (playerShop) shops.push([key, playerShop]);
+        return [key, player];
+      }));
+      if (shops.length) shopRooms.push([roomId, Object.fromEntries(shops)]);
+      return [roomId, { ...room, players }];
+    }));
+    const shop: StoredShopSnapshot = { revision: randomUUID(), rooms: Object.fromEntries(shopRooms) };
+    const shopData: StoredShopData = {
+      version: 1,
+      snapshots: this.committedShop ? [this.committedShop, shop] : [shop],
+    };
+    const pondData = { ...data, shopRevision: shop.revision, rooms };
+    // Keep the current shop snapshot readable until the pond rename commits the new pair.
+    await this.writeJson(this.shopFilePath, shopData);
+    await this.writeJson(this.filePath, pondData);
+    this.committedShop = shop;
+  }
+
+  private async writeJson(filePath: string, data: StoredGameData | StoredShopData): Promise<void> {
     const payload = JSON.stringify(data, null, 2);
-    const temporaryPath = `${this.filePath}.${process.pid}.tmp`;
+    const temporaryPath = `${filePath}.${process.pid}.tmp`;
     try {
-      await mkdir(dirname(this.filePath), { recursive: true });
+      await mkdir(dirname(filePath), { recursive: true });
       await writeFile(temporaryPath, payload, 'utf8');
-      await rename(temporaryPath, this.filePath);
+      await rename(temporaryPath, filePath);
     } catch (error) {
-      console.error(`[game-data] Could not save ${this.filePath}:`, error);
+      console.error(`[game-data] Could not save ${filePath}:`, error);
       throw error;
     }
   }

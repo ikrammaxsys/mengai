@@ -1616,9 +1616,6 @@ body.painting-active #painting-cursor { opacity: .85; }
   --cozy-muted: #4e6b61;
   --cozy-accent: #42785e;
 }
-.save-key-restore { margin-top: 8px; color: var(--cozy-ink); font-size: 12px; }
-.save-key-restore summary { cursor: pointer; }
-.save-key-restore[open] label { margin-top: 8px; }
 .room-card { background: var(--cozy-surface); }
 .shop-modal {
   --shop-surface: #f7f8f2;
