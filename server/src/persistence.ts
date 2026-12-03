@@ -19,6 +19,9 @@ export interface PlayerFishData {
 }
 
 export interface PersistentGameDataStore {
+  flappyBoard(game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): import('../../shared/flappyBird.js').FlappyEntry[];
+  flappyBest(room: string, name: string, game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): number;
+  recordFlappy(room: string, name: string, score: number, game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): Promise<{ best: number; coins: number }>;
   load(): Promise<void>;
   hydrateRoom(room: Room): void;
   playerFish(roomId: string, playerName: string): PlayerFishData;
@@ -44,6 +47,9 @@ export interface PersistentGameDataStore {
 }
 
 interface StoredPlayer {
+  flappyBest?: number;
+  spaceBest?: number;
+  dinoBest?: number;
   inventory: CatchRecord[];
   crocodilesSlain?: number;
   bowlingBestScore?: number;
@@ -86,6 +92,29 @@ interface StoredShopData {
 export const DEFAULT_GAME_DATA_FILE = fileURLToPath(new URL('../data/pond-data.json', import.meta.url));
 
 export class JsonGameDataStore implements PersistentGameDataStore {
+  flappyBoard(game: 'flappyBest' | 'spaceBest' | 'dinoBest' = 'flappyBest'): import('../../shared/flappyBird.js').FlappyEntry[] {
+    return Object.entries(this.data.rooms).flatMap(([room, data]) => Object.entries(data.players)
+      .filter(([, player]) => (player[game] ?? 0) > 0)
+      .map(([name, player]) => ({ room, name, score: player[game]! })))
+      .sort((a, b) => b.score - a.score || a.room.localeCompare(b.room) || a.name.localeCompare(b.name));
+  }
+
+  flappyBest(room: string, name: string, game: 'flappyBest' | 'spaceBest' | 'dinoBest' = 'flappyBest'): number {
+    return this.data.rooms[room]?.players[normalizePlayerName(name)]?.[game] ?? 0;
+  }
+
+  recordFlappy(room: string, name: string, score: number, game: 'flappyBest' | 'spaceBest' | 'dinoBest' = 'flappyBest'): Promise<{ best: number; coins: number }> {
+    return this.updateEconomy(room, name, draft => {
+      const previous = draft[game] ?? 0;
+      if (!Number.isSafeInteger(score) || score <= previous) return { best: previous, coins: 0 };
+      const coins = 30 + (score > (this.flappyBoard(game)[0]?.score ?? 0) ? 50 : 0);
+      draft[game] = score;
+      draft.shop = normalizeShopData(draft.shop);
+      draft.shop.coins = (draft.shop.coins ?? 0) + coins;
+      recordTransaction(draft.shop as ShopPlayerData, 'minigame-reward', game === 'dinoBest' ? 'dinosaur-runner' : game === 'spaceBest' ? 'space-impact-3' : 'flappy-bird', 1, coins);
+      return { best: score, coins };
+    });
+  }
   private data: StoredGameData = { version: 1, rooms: {} };
   private writeQueue: Promise<void> = Promise.resolve();
   private committedShop?: StoredShopSnapshot;
@@ -493,6 +522,9 @@ export class JsonGameDataStore implements PersistentGameDataStore {
       };
       await this.writeData(snapshot);
       player.shop = draft.shop;
+      player.flappyBest = draft.flappyBest;
+      player.spaceBest = draft.spaceBest;
+      player.dinoBest = draft.dinoBest;
       if (draft.crocodilesSlain !== player.crocodilesSlain) player.crocodilesSlain = draft.crocodilesSlain;
       if (removed.size) {
         for (let i = player.inventory.length - 1; i >= 0; i--) {

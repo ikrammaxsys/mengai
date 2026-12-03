@@ -184,6 +184,7 @@ button:disabled { opacity: .65; cursor: wait; transform: none; }
 .house-controls { position: absolute; left: 50%; bottom: 16px; margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(34,27,22,.72); color: #ede2d0; font-size: 10px; transform: translateX(-50%); white-space: nowrap; }
 .house-exit-prompt { position: absolute; left: 50%; bottom: 54px; padding: 8px 14px; border: 1px solid rgba(142,242,222,.55); border-radius: 999px; background: rgba(28,46,42,.92); color: #e8fff9; font-size: 11px; font-weight: 700; transform: translateX(-50%); }
 .house-exit-prompt kbd { padding: 2px 5px; border-radius: 4px; background: rgba(255,255,255,.2); font: inherit; font-size: 9px; }
+#house-jukebox-prompt { pointer-events: auto; cursor: pointer; min-height: 44px; }
 .house-prompt { cursor: pointer; pointer-events: auto; }
 #app.in-house #game, #app.in-house #hud, #app.in-house #name-labels, #app.in-house #hit-flash,
 #app.in-house #leaderboard-ui, #app.in-house #backpack-ui, #app.in-house #catch-popup,
@@ -1606,6 +1607,10 @@ body.painting-active #painting-cursor { opacity: .85; }
   .economy-hud { top: 40px; min-height: 0; }
 }
 .economy-hud > span:not(.pinned-goal) { white-space: nowrap; }
+.house-hud > .economy-hud { top: calc(env(safe-area-inset-top, 0px) + 14px); right: 14px; max-width: min(216px, calc(100vw - 28px)); }
+@media (max-width: 640px) {
+  .house-hud > .economy-hud { top: calc(env(safe-area-inset-top, 0px) + 76px); }
+}
 .pinned-goal { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .coin-float{position:fixed;z-index:100;left:50%;top:38%;font-size:22px;font-weight:900;color:#d19b32;text-shadow:0 2px white;animation:coin-rise 1.2s ease-out forwards}@keyframes coin-rise{to{transform:translate(-50%,-90px);opacity:0}}
 
@@ -1857,3 +1862,34 @@ body.painting-active #painting-cursor { opacity: .85; }
   .shop-card, .shop-modal button, .shop-modal select { animation: none; transition: none; }
   .coin-float { animation: none; transform: translateX(-50%); }
 }
+.flappy-dialog { box-sizing: border-box; position: fixed; inset: 0; margin: 0; color: #253e35; background: transparent; border: 0; border-radius: 0; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); width: 100vw; max-width: none; height: 100dvh; max-height: none; overflow: hidden; }
+.flappy-dialog[open] { display: flex; align-items: center; justify-content: center; }
+.arcade-monitor { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 230px); grid-template-rows: auto minmax(0, 1fr) auto 20px; gap: 10px; box-sizing: border-box; width: min(1280px, 100%); height: 100%; max-height: 920px; padding: 14px 14px 4px; border: 12px solid #303a35; border-bottom-width: 18px; border-radius: 22px; background: #f3f5ee; box-shadow: 0 24px 70px rgba(0,0,0,.45); }
+.arcade-monitor::before { content: ''; position: absolute; bottom: -43px; left: calc(50% - 46px); width: 92px; height: 26px; background: #303a35; }
+.arcade-monitor::after { content: ''; position: absolute; bottom: -49px; left: calc(50% - 110px); width: 220px; height: 10px; border-radius: 8px 8px 3px 3px; background: #414e46; }
+.arcade-monitor-chin { grid-column: 1 / -1; color: #53665a; text-align: center; font-size: 11px; font-weight: 700; }
+.arcade-header { grid-column: 1 / -1; }
+.arcade-header h2 { margin: 0 0 6px; font-size: clamp(17px, 2vw, 23px); }
+.arcade-header p { margin: 4px 0; }
+.arcade-stage { min-width: 0; min-height: 0; overflow: hidden; border: 2px solid #cbd5ca; border-radius: 6px; background: #111e29; }
+.arcade-leaderboard { overflow: auto; min-height: 0; padding: 8px 12px; border-left: 1px solid #d4dcd0; }
+.arcade-leaderboard summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+.arcade-footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.arcade-touch-controls { display: flex; gap: 4px; margin-right: auto; }
+@media (max-width: 640px) {
+  .flappy-dialog { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
+  .arcade-monitor { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto 16px; gap: 6px; padding: 8px 8px 2px; border-width: 6px; border-radius: 14px; }
+  .arcade-monitor::before, .arcade-monitor::after { display: none; }
+  .arcade-header p { font-size: 12px; }
+  .arcade-stage { grid-row: 2; }
+  .arcade-footer { grid-row: 3; gap: 4px; }
+  .arcade-leaderboard { grid-row: 4; max-height: 20dvh; padding: 0 8px; border-left: 0; border-top: 1px solid #d4dcd0; }
+  .flappy-dialog .arcade-footer button { padding: 10px; margin: 0; min-height: 44px; }
+}
+.flappy-dialog::backdrop { background: rgba(16,29,25,.68); backdrop-filter: blur(4px); }
+.flappy-dialog canvas { display: block; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
+.flappy-dialog button { cursor: pointer; padding: 10px 18px; margin: 4px; background: #27613b; color: white; border: 2px solid transparent; border-radius: 5px; }
+.flappy-dialog button:focus-visible { outline: 3px solid #172d38; outline-offset: 2px; }
+.flappy-dialog button:hover { background: #194a2a; }
+.flappy-dialog button:active { transform: translateY(1px); }
+.flappy-dialog button:disabled { opacity: .6; cursor: wait; }

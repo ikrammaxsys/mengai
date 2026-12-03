@@ -142,6 +142,12 @@ try {
   const river = await connect();
   river.send(JSON.stringify({ type: 'join', room: 'pond-test', name: 'River' }));
   const riverJoined = await waitFor(river, 'joined');
+  river.send(JSON.stringify({ type: 'flappy:start' }));
+  await waitFor(river, 'flappy:error', message => /closer/.test(message.message));
+  river.send(JSON.stringify({ type: 'space:start' }));
+  await waitFor(river, 'space:error', message => /closer/.test(message.message));
+  river.send(JSON.stringify({ type: 'dino:start' }));
+  await waitFor(river, 'dino:error', message => /closer/.test(message.message));
   assert.equal(riverJoined.weather.type, 'clear');
   assert.ok(riverJoined.weather.endsAt > riverJoined.weather.startedAt);
   const initialRiver = riverJoined.players.find((player) => player.id === riverJoined.selfId);

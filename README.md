@@ -66,9 +66,15 @@ MP3s are cached under `cache/music/` and thumbnails under `cache/thumb/`. The se
 
 Walk to the jukebox near the island's eastern edge and press **J**. Search results include duration metadata; tracks longer than six minutes cannot be queued. Each room allows ten upcoming tracks (duplicate songs are allowed). The server downloads each requested track before starting playback and broadcasts download/ready/playing state. Unavailable tracks are reported to the requester and skipped. The requester can skip their track, or two distinct players can vote to skip it. The server owns queue order and start times, and clients seek to the room's synchronized offset and periodically correct playback drift. The player has a local volume control and fades to silence outside the hearing radius; background music ducks while the jukebox is audible.
 
-World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interaction, full-volume, and hearing radii) and `client/src/jukebox.ts` (`JUKEBOX_AUDIO`: maximum local volume, smoothing time, and drift correction threshold). To test synchronization, start `npm run dev`, join the same room in two browser tabs with different names, walk to the jukebox in each, search and add a short song in one tab, then press **Enable playback** in each tab if prompted. Move away in one tab to confirm its jukebox volume fades independently.
+In the office, walk up to the Center Hall TV and press **J** or tap **Open Jukebox**. The TV uses the same room queue as the outdoor jukebox, and audio fades with distance from the TV while you’re indoors.
+
+Your equipped headwear and Fishing Vest stay visible when you enter the office.
+
+World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interaction, full-volume, and hearing radii), `shared/houseConfig.ts` (office TV position and interaction radius), and `client/src/jukebox.ts` (`JUKEBOX_AUDIO`: maximum local volume, smoothing time, and drift correction threshold). To test synchronization, start `npm run dev`, join the same room in two browser tabs with different names, walk to the outdoor jukebox in one tab and the office TV in the other, search and add a short song in one tab, then press **Enable playback** in each tab if prompted. Move away in one tab to confirm its jukebox volume fades independently.
 
 ## Play
+
+All players share a rounded, bald character with glasses, a moustache, a white sleeveless shirt, a belt, and dark trousers. Equipped clothing remains visible over the outfit, and earned crowns retain their existing leaderboard behavior. The wardrobe preview uses the same character model as the world.
 
 - Open **Rides** at Pondside Shop to browse horses and motorcycles. Open **Garage** from the HUD or press **B** to customise or summon your ride. Press **L** to summon, mount or dismount. See [Transportation](docs/TRANSPORTATION.md) for controls and configuration.
 
@@ -205,3 +211,11 @@ Messages are JSON objects with a `type` field. The server is authoritative for r
 | Server → peers | `player_left` | `{ playerId }`; sent when a disconnected player’s 10-second resume grace expires. During grace, the player retains their ID and position. |
 
 All room broadcasts are scoped to that room. On startup, the server loads the JSON data file and rebuilds each room’s top-ten leaderboard and personal bests from the full catch history. Released fish remain in the catch history and leaderboard, while only unreleased fish are restored to the Backpack. A room with a leaderboard is retained after its last player leaves so its board can be restored when someone rejoins.
+
+## Office arcade
+
+Dinosaur Runner is at the top east-row computer opposite Flappy Bird. Jump over cacti and duck under flying birds, with increasing levels and separate high-score rewards. See [Dinosaur Runner](docs/DINOSAUR_RUNNER.md).
+
+Space Impact 3 is available at the bottom computer in the same Center Hall workstation row. Use Up/Down or W/S to move and hold Space to shoot; touch buttons are included. See [Space Impact 3](docs/SPACE_IMPACT.md).
+
+The marked Center Hall computer opens Flappy Bird with E or the touch Arcade action. Personal records earn 30 coins; beating the global top adds 50. See [Flappy Bird controls, rewards, and protocol](docs/FLAPPY_BIRD.md).

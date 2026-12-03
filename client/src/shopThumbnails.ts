@@ -39,7 +39,7 @@ export function shopThumbnail(key: string, build: () => Group | null): HTMLImage
   image.className = 'shop-thumbnail';
   image.alt = '';
   image.width = image.height = 144;
-  const versionedKey = 'v3/' + key;
+  const versionedKey = 'v4/' + key;
   const source = cache.get(versionedKey);
   if (source) image.src = source;
   else {

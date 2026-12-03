@@ -29,7 +29,7 @@ import type { SavedPainting } from '../../shared/painting';
 import { VISUAL_THEME } from '../../shared/visualTheme';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SHOP_SLOTS, type ShopItem } from '../../shared/shop';
-import { createHeadAccessory } from './accessoryModels';
+import { createBodyAccessory, createHeadAccessory } from './accessoryModels';
 import { createTransportModel } from './transportModels';
 import type { TransportSpec, TransportState } from '../../shared/transport';
 import { TransportAudio } from './transportAudio';
@@ -45,6 +45,8 @@ type BonkFx = { element: HTMLDivElement; startedAt: number };
 type JukeboxParticle = { object: THREE.Sprite | THREE.Mesh; material: THREE.SpriteMaterial | THREE.MeshStandardMaterial; startedAt: number; duration: number; x: number; y: number; z: number; drift: number; wobble: number; phase: number; spin: number; sparkle: boolean };
 type DanceVisual = { root: THREE.Group; note: THREE.Sprite; moving: boolean; phase: number; speed: number; blend: number };
 type PetVisual = { group: THREE.Group; tail: THREE.Group; legs: THREE.Mesh[]; hopStartedAt: number | null; initialized: boolean };
+
+const AVATAR_VISUAL_SCALE = 0.9;
 
 export class GameScene {
   private transportCatalog = new Map<string, TransportSpec>();
@@ -101,6 +103,7 @@ export class GameScene {
   private readonly shopRoot = new THREE.Group();
   private readonly foliageClock = { value: 0 };
   private readonly headAccessories = new WeakMap<Avatar, { id: string; model: THREE.Group }>();
+  private readonly bodyAccessories = new WeakMap<Avatar, { id: string; model: THREE.Group }>();
   private readonly avatarFeatureGeometry = new THREE.SphereGeometry(1, 10, 7);
   private readonly avatarSkin = new THREE.MeshStandardMaterial({ color: '#f2c7a5', roughness: 0.88 });
   private readonly avatarShoe = new THREE.MeshStandardMaterial({ color: '#796357', roughness: 0.93 });
@@ -1540,6 +1543,7 @@ export class GameScene {
   private makeAvatar(player: PlayerSnapshot, local: boolean): Avatar {
     const group = new THREE.Group();
     const visualRoot = new THREE.Group();
+    visualRoot.scale.setScalar(AVATAR_VISUAL_SCALE);
     group.add(visualRoot);
     group.add(createContactShadow());
     const character = createPlayerCharacter(player.color);
@@ -1864,7 +1868,19 @@ export class GameScene {
     for (const avatar of this.avatars.values()) {
       const isTopSlayer = highestCount > 0 && avatar.crocodilesSlain === highestCount;
       avatar.crocodileRobe.visible = isTopSlayer && (!avatar.local || !this.firstPersonView);
+      const bodyAccessory = this.bodyAccessories.get(avatar);
+      if (bodyAccessory) bodyAccessory.model.visible = !avatar.crocodileRobe.visible;
     }
+  }
+
+  private disposeAccessoryMaterials(model: THREE.Object3D): void {
+    const materials = new Set<THREE.Material>();
+    model.traverse((part) => {
+      if (part instanceof THREE.Mesh) {
+        for (const material of Array.isArray(part.material) ? part.material : [part.material]) materials.add(material);
+      }
+    });
+    materials.forEach((material) => material.dispose());
   }
 
   private createCrown(): THREE.Group {
@@ -2000,9 +2016,7 @@ export class GameScene {
     if (previous?.id !== equipped.head) {
       if (previous) {
         previous.model.removeFromParent();
-        previous.model.traverse((part) => {
-          if (part instanceof THREE.Mesh) (part.material as THREE.Material).dispose();
-        });
+        this.disposeAccessoryMaterials(previous.model);
         this.headAccessories.delete(avatar);
       }
       const visualRoot = avatar.hat.parent;
@@ -2011,6 +2025,19 @@ export class GameScene {
         accessory.visible = !isLeader && (!avatar.local || !this.firstPersonView);
         visualRoot.add(accessory);
         this.headAccessories.set(avatar, { id: equipped.head, model: accessory });
+      }
+    }
+    const previousBody = this.bodyAccessories.get(avatar);
+    if (previousBody?.id !== equipped.body) {
+      if (previousBody) {
+        previousBody.model.removeFromParent();
+        this.disposeAccessoryMaterials(previousBody.model);
+        this.bodyAccessories.delete(avatar);
+      }
+      const bodyAccessory = equipped.body ? createBodyAccessory(equipped.body) : null;
+      if (equipped.body && bodyAccessory) {
+        avatar.character.root.add(bodyAccessory);
+        this.bodyAccessories.set(avatar, { id: equipped.body, model: bodyAccessory });
       }
     }
     (avatar.hatMainMesh.material as THREE.MeshStandardMaterial).color.set('#d9b866');
@@ -2050,7 +2077,7 @@ export class GameScene {
       rodGuide.color.set('#6a5a44');
     }
     (avatar.bobber.material as THREE.MeshStandardMaterial).color.set(equipped.bobber === 'gold-bobber' ? '#e3bd45' : '#f2745d');
-    avatar.character.bodyMaterial.color.set(equipped.body === 'fishing-vest' ? '#6d8b67' : avatar.color);
+    this.updateCrocodileRobeAppearance();
     if (avatar.umbrellaModel) avatar.umbrellaModel.visible = equipped.held === 'umbrella';
     if (!avatar.chairModel && avatar.chairSeated) {
       const chair = this.createShopChair();
@@ -2086,11 +2113,12 @@ export class GameScene {
     if (item.transport) return this.transportPreview(item, 0, false);
     if (item.slot === 'chair') return this.createShopChair();
     if (item.slot === 'head' && item.id !== 'straw-hat') return createHeadAccessory(item.id);
+    if (item.slot === 'body') return createBodyAccessory(item.id);
     const avatar = this.avatars.get(this.localId);
     if (!avatar) return null;
     const model = new THREE.Group();
     const source = {
-      head: avatar.hat, body: avatar.character.body, feet: null, rodSkin: avatar.rod,
+      head: avatar.hat, body: null, feet: null, rodSkin: avatar.rod,
       bobber: avatar.bobber, held: avatar.umbrellaModel, chair: null, transport: null,
     }[item.slot];
     if (!source) return null;
@@ -2098,7 +2126,6 @@ export class GameScene {
     part.position.set(0, 0, 0);
     part.rotation.set(0, 0, 0);
     if (part instanceof THREE.Mesh && part.material instanceof THREE.MeshStandardMaterial) {
-      if (item.slot === 'body') part.material.color.set('#6d8b67');
       if (item.slot === 'bobber') part.material.color.set('#e3bd45');
     }
     if (item.slot === 'rodSkin') {
@@ -2126,13 +2153,19 @@ export class GameScene {
       return clone;
     };
     equipped ??= avatar.equipped;
+    const liveBody = this.bodyAccessories.get(avatar)?.model;
+    liveBody?.removeFromParent();
     const characterClone = copy(avatar.character.root);
+    if (liveBody) avatar.character.root.add(liveBody);
     const headId = item?.slot === 'head' ? item.id : equipped.head;
     if (headId === 'straw-hat') copy(avatar.hat);
     else if (headId) {
       const cap = createHeadAccessory(headId);
       if (cap) model.add(cap);
     }
+    const bodyId = item?.slot === 'body' ? item.id : equipped.body;
+    const bodyAccessory = bodyId ? createBodyAccessory(bodyId) : null;
+    if (bodyAccessory) characterClone.add(bodyAccessory);
     if ((item?.slot === 'held' || equipped.held) && avatar.umbrellaModel) copy(avatar.umbrellaModel);
     const rodId = item?.slot === 'rodSkin' ? item.id : equipped.rodSkin;
     if (rodId) {
@@ -2140,10 +2173,6 @@ export class GameScene {
       rod.rotation.set(0, 0, -0.32);
       rod.position.set(0.38, 0.44, 0.25);
       this.tintShopRod(rod, avatar.rodBlankMesh, rodId);
-    }
-    {
-      const body = characterClone.getObjectByProperty('geometry', avatar.character.body.geometry) as THREE.Mesh | undefined;
-      if (body) (body.material as THREE.MeshStandardMaterial).color.set(item?.slot === 'body' || equipped.body === 'fishing-vest' ? '#6d8b67' : avatar.color);
     }
     if (item?.slot === 'chair' || equipped.chair === 'fishing-chair') {
       const chair = this.createShopChair();
@@ -2530,10 +2559,12 @@ export class GameScene {
       if (avatar.heldModel) this.disposeFishModel(avatar.heldModel);
       if (avatar.heldPaintingModel) this.disposePaintingModel(avatar.heldPaintingModel);
       this.scene.remove(avatar.group, avatar.line, avatar.bobber, ...avatar.splash);
-      this.headAccessories.get(avatar)?.model.traverse((part) => {
-        if (part instanceof THREE.Mesh) (part.material as THREE.Material).dispose();
-      });
+      const headAccessory = this.headAccessories.get(avatar);
+      if (headAccessory) this.disposeAccessoryMaterials(headAccessory.model);
       this.headAccessories.delete(avatar);
+      const bodyAccessory = this.bodyAccessories.get(avatar);
+      if (bodyAccessory) this.disposeAccessoryMaterials(bodyAccessory.model);
+      this.bodyAccessories.delete(avatar);
       this.avatarDance.get(id)?.note.material.dispose();
       this.avatarDance.delete(id);
       avatar.label.remove(); this.avatars.delete(id);
@@ -2729,9 +2760,9 @@ export class GameScene {
       dance.blend = 0;
       dance.root.position.y = avatar.chairSeated ? -0.2 : 0;
       dance.root.rotation.set(0, 0, 0);
-      dance.root.scale.set(1, 1, 1);
+      dance.root.scale.setScalar(AVATAR_VISUAL_SCALE);
       if (avatar.fishing === 'idle' && !dance.moving && !this.jukeboxReduceMotion.matches) {
-        dance.root.scale.y += Math.sin(now * 0.0024 + dance.phase) * 0.009;
+        dance.root.scale.y *= 1 + Math.sin(now * 0.0024 + dance.phase) * 0.009;
       }
       dance.note.visible = false;
       return;
@@ -2741,7 +2772,7 @@ export class GameScene {
     dance.root.rotation.z = Math.sin(beat) * 0.105 * dance.blend;
     dance.root.rotation.y = Math.sin(beat + 0.8) * 0.035 * dance.blend;
     const squash = Math.sin(beat * 2 + 0.6) * 0.012 * dance.blend;
-    dance.root.scale.set(1 - squash * 0.35, 1 + squash, 1 - squash * 0.35);
+    dance.root.scale.set(1 - squash * 0.35, 1 + squash, 1 - squash * 0.35).multiplyScalar(AVATAR_VISUAL_SCALE);
     const notePhase = ((now / 3200 + dance.phase / (Math.PI * 2)) % 1 + 1) % 1;
     const notePulse = notePhase < 0.15 ? Math.sin(Math.PI * notePhase / 0.15) : 0;
     dance.note.position.y = 2.3 + notePhase * 0.12;
@@ -2828,14 +2859,18 @@ export class GameScene {
         }
         if (dance && state.mounted) {
           dance.root.position.set(0, spec.seatHeight - 0.22, -0.17);
-          dance.root.scale.set(0.86, 0.65, 0.86);
-          dance.root.rotation.x = 0.05;
+          dance.root.scale.set(0.86, 0.65, 0.86).multiplyScalar(AVATAR_VISUAL_SCALE);
+          dance.root.rotation.set(0.05, 0, 0);
+          dance.blend = 0;
+          dance.note.visible = false;
         } else if (dance) dance.root.position.z = 0;
       } else if (dance) dance.root.position.z = 0;
-      animatePlayerCharacter(avatar.character, serverNow * 0.001, dance?.moving ?? false, deltaSeconds);
+      animatePlayerCharacter(avatar.character, serverNow * 0.001, dance?.moving ?? false, deltaSeconds, ride?.state.mounted ?? false);
       this.renderCast(avatar, serverNow);
       this.updatePet(id, avatar, serverNow, deltaSeconds);
-      const labelHeight = ride?.state.mounted ? ride.spec.seatHeight + 1.2 : avatar.group.position.y + 2.2;
+      const labelHeight = ride?.state.mounted
+        ? ride.spec.seatHeight + 1.2 * AVATAR_VISUAL_SCALE
+        : avatar.group.position.y + 2.2 * AVATAR_VISUAL_SCALE;
       this.ray.set(avatar.group.position.x, labelHeight, avatar.group.position.z).project(this.camera);
       const labelLeft = Math.round((this.ray.x * 0.5 + 0.5) * innerWidth);
       const labelTop = Math.round((-this.ray.y * 0.5 + 0.5) * innerHeight);

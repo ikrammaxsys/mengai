@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { Group } from 'three';
+import { createPlayerCharacter } from '../client/src/characterModel.js';
+import { HouseView } from '../client/src/houseView.js';
 import { WORLD_CONFIG } from '../shared/worldConfig.js';
 import { isInsideHouseCollider as isInsideExteriorHouseCollider, isSafeMovementPosition } from '../shared/movement.js';
 import {
@@ -6,8 +9,10 @@ import {
   findNearestHouseSeat,
   getHouseDoorWorldPosition,
   HOUSE_CONFIG,
+  HOUSE_JUKEBOX_TV,
   HOUSE_SEATS,
   isInsideHouseBounds,
+  isNearHouseJukebox,
   resolveHouseCameraTarget,
   stepHouseMovement,
 } from '../shared/houseConfig.js';
@@ -77,5 +82,30 @@ assert.notEqual(findNearestHouseSeat(firstSeat.x, firstSeat.z, new Set([firstSea
 const hallwayCam = resolveHouseCameraTarget(-10.1, -8.5, Math.PI / 2, 5.2, false, true);
 assert.ok(hallwayCam.x >= -11.2, `camera must stay inside toilet hallway, got x=${hallwayCam.x}`);
 assert.ok(hallwayCam.distance < 1.5, `camera should pull in close to hallway wall, got dist=${hallwayCam.distance}`);
+
+assert.ok(isInsideHouseBounds(HOUSE_JUKEBOX_TV.x - 1.5, HOUSE_JUKEBOX_TV.z));
+assert.ok(isNearHouseJukebox(HOUSE_JUKEBOX_TV.x - 1.5, HOUSE_JUKEBOX_TV.z));
+assert.ok(!isNearHouseJukebox(HOUSE_JUKEBOX_TV.x - 3, HOUSE_JUKEBOX_TV.z));
+assert.ok(isNearHouseJukebox(HOUSE_JUKEBOX_TV.x - 3, HOUSE_JUKEBOX_TV.z, 1));
+assert.ok(!isNearHouseJukebox(HOUSE_CONFIG.spawn.x, HOUSE_CONFIG.spawn.z, 1));
+
+// Run the office renderer's outfit update without starting WebGL.
+const officeView = HouseView.prototype;
+const avatar: Parameters<HouseView['applyCosmetics']>[0] = {
+  group: new Group(), character: createPlayerCharacter('#4cb89b'), color: '#4cb89b',
+  strawHat: new Group(), accessories: {}, equipped: { head: 'coral-beanie', body: 'fishing-vest' },
+  label: Object.create(null), targetX: 0, targetZ: 0, targetFacing: 0, moving: false, seatedSeatId: null,
+};
+officeView['applyCosmetics'](avatar);
+const vest = avatar.accessories.body?.model;
+assert.equal(vest?.parent, avatar.character.root);
+assert.equal(avatar.accessories.head?.model.parent, avatar.character.root);
+officeView['applyCosmetics'](avatar);
+assert.equal(avatar.accessories.body?.model, vest);
+avatar.equipped = { head: 'straw-hat' };
+officeView['applyCosmetics'](avatar);
+assert.equal(vest?.parent, null);
+assert.equal(avatar.accessories.head, undefined);
+assert.equal(avatar.strawHat.visible, true);
 
 console.log('House office checks passed.');

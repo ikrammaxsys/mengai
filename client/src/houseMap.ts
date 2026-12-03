@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { HOUSE_ACCESS_CARD_SPOT, HOUSE_CONFIG, HOUSE_MIDDLE_PARTITION, HOUSE_SEATS, HOUSE_TOILET_DOOR } from '../../shared/houseConfig';
+import { HOUSE_ACCESS_CARD_SPOT, HOUSE_CONFIG, HOUSE_JUKEBOX_TV, HOUSE_MIDDLE_PARTITION, HOUSE_SEATS, HOUSE_TOILET_DOOR } from '../../shared/houseConfig';
 
 export interface HouseMapRig {
   /** 0 = fully closed dividing Innovation Studio & Lab, 1 = folded open against the south wall. */
@@ -1253,7 +1253,7 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
 
   // Tilted TV mounted high on the left (west) edge of the Pantry partition wall
   const pantryTvGroup = new THREE.Group();
-  pantryTvGroup.position.set(4.32, 3.1, pantryFrontZ + 0.05);
+  pantryTvGroup.position.set(HOUSE_JUKEBOX_TV.x, 3.1, HOUSE_JUKEBOX_TV.z);
   const tvArm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.08), wallDarkMat);
   tvArm.position.set(0.14, 0.25, 0);
   const tvPole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6), wallDarkMat);
@@ -1308,7 +1308,21 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
     neck.position.set(0, 0.1, -0.02);
     const panel = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.34, 0.03), monitorBezelMat);
     panel.position.set(0, 0.28, 0);
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.51, 0.29), monitorScreenMat);
+    const spaceMonitor = Math.abs(seatX + 6.05) < 0.01 && Math.abs(seatZ + 5.55) < 0.01;
+    const dinosaurMonitor = Math.abs(seatX + 2.95) < 0.01 && Math.abs(seatZ + 10.85) < 0.01;
+    const arcadeMonitor = dinosaurMonitor || spaceMonitor || (Math.abs(seatX + 6.05) < 0.01 && Math.abs(seatZ + 10.85) < 0.01);
+    const arcadeCanvas = document.createElement('canvas');
+    arcadeCanvas.width = 512; arcadeCanvas.height = 256;
+    if (arcadeMonitor) {
+      const context = arcadeCanvas.getContext('2d')!;
+      context.fillStyle = '#27613b'; context.fillRect(0, 0, 512, 256);
+      context.fillStyle = '#ffffff'; context.font = 'bold 48px sans-serif';
+      context.font = `bold ${spaceMonitor || dinosaurMonitor ? 38 : 48}px sans-serif`;
+      context.fillText(dinosaurMonitor ? 'DINO RUNNER' : spaceMonitor ? 'SPACE IMPACT 3' : 'FLAPPY BIRD', 32, 100);
+      context.font = '32px sans-serif'; context.fillText('E · Play Arcade', 32, 170);
+    }
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.51, 0.29), arcadeMonitor
+      ? new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(arcadeCanvas) }) : monitorScreenMat);
     screen.position.set(0, 0.28, 0.018);
     group.add(standBase, neck, panel, screen);
     scene.add(group);

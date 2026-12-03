@@ -11,6 +11,7 @@ import { clearShopPreview, productCard, shopButton, shopIcon, shopPrice, shopSel
 import { Minimap } from './minimap';
 import { ArenaView } from './arenaView';
 import { HouseView } from './houseView';
+import { FlappyBirdUI } from './flappyBirdUI';
 import { BowlingNet } from './bowlingNet';
 import { BowlingMode } from './bowlingMode';
 import { Photobooth, PHOTOBOOTH_CONFIG } from './photobooth';
@@ -102,6 +103,8 @@ const arenaPartyInvites = document.querySelector<HTMLElement>('#arena-party-invi
 const arenaPartyInvitesList = document.querySelector<HTMLElement>('#arena-party-invites-list')!;
 const arenaOverlay = document.querySelector<HTMLElement>('#arena-overlay')!;
 const houseOverlay = document.querySelector<HTMLElement>('#house-overlay')!;
+const houseJukeboxPrompt = document.querySelector<HTMLButtonElement>('#house-jukebox-prompt')!;
+houseJukeboxPrompt.addEventListener('click', openJukebox);
 const housePrompt = document.querySelector<HTMLButtonElement>('#house-prompt')!;
 const arenaVictoryPanel = document.querySelector<HTMLElement>('#arena-victory')!;
 const arenaDefeatedPanel = document.querySelector<HTMLElement>('#arena-defeated')!;
@@ -127,6 +130,8 @@ const shopCoinCount = document.querySelector<HTMLElement>('#shop-coin-count')!;
 const shopScrapCount = document.querySelector<HTMLElement>('#shop-scrap-count')!;
 const shopSaleFooter = document.querySelector<HTMLElement>('#shop-sale-footer')!;
 const coinCount = document.querySelector<HTMLElement>('#coin-count')!;
+const economyHud = document.querySelector<HTMLElement>('#economy-hud')!;
+const economyHudHome = economyHud.parentElement!;
 const scrapCount = document.querySelector<HTMLElement>('#scrap-count')!;
 const pinnedGoal = document.querySelector<HTMLElement>('#pinned-goal')!;
 const chatUi = document.querySelector<HTMLElement>('#chat-ui')!;
@@ -245,6 +250,12 @@ const touchControls = new TouchControls(appRoot, input, {
   },
 });
 let network: Network;
+const arcade = new FlappyBirdUI(message => network?.sendFlappy(message));
+const spaceArcade = new FlappyBirdUI(message => network?.sendFlappy(message), 'space');
+const dinosaurArcade = new FlappyBirdUI(message => network?.sendFlappy(message), 'dino');
+function nearbyArcade(): FlappyBirdUI {
+  return houseView.isNearDinosaurArcade() ? dinosaurArcade : houseView.isNearSpaceArcade() ? spaceArcade : arcade;
+}
 const theater = new Theater(appRoot, {
   start: (mode) => network.startTheater(mode),
   stop: () => network.stopTheater(),
@@ -479,6 +490,8 @@ function showToast(message: string): void {
 }
 
 function isNearJukebox(): boolean {
+  if (houseMode) return houseView.isNearJukebox();
+  if (arenaMode || bowlingMode.isActive) return false;
   const position = scene.getPosition();
   return Math.hypot(position.x - WORLD_CONFIG.jukebox.x, position.z - WORLD_CONFIG.jukebox.z) <= WORLD_CONFIG.jukebox.interactionRadius;
 }
@@ -756,13 +769,17 @@ function enterHouseMap(snapshot: HouseSnapshot): void {
   if (isPhotoboothMode) exitPhotobooth();
   lastHouseMoveAt = 0;
   appRoot.classList.add('in-house');
+  houseOverlay.querySelector<HTMLElement>('.house-hud')!.append(economyHud);
   houseView.enter(snapshot, selfId);
 }
 
 function exitHouseMap(position?: { x: number; z: number; facing: number }): void {
   houseMode = false;
+  jukebox.close();
+  houseJukeboxPrompt.classList.add('hidden');
   theater.setOccluded(false);
   houseView.close();
+  economyHudHome.prepend(economyHud);
   appRoot.classList.remove('in-house');
   keys.clear();
   if (position) scene.setLocalMotion(position.x, position.z, position.facing);
@@ -963,12 +980,16 @@ function performPrimaryAction(): void {
     else network.arenaStoneAction();
     return;
   }
+  if (houseMode && houseView.isNearArcade()) {
+    keys.clear(); mouseTurnRemaining = 0; nearbyArcade().open(); return;
+  }
   if (houseMode) {
     if (houseView.isSeated()) { network.standHouseSeat(); return; }
     if (houseView.isNearAccessCard()) { network.pickupHouseCard(); return; }
     if (houseView.isNearExit()) network.leaveHouse(true);
     else if (houseView.isNearToiletDoor()) network.toggleHouseToiletDoor();
     else if (houseView.isNearMiddlePartition()) network.toggleHousePartition();
+    else if (houseView.isNearJukebox()) openJukebox();
     else {
       const seatId = houseView.nearbySeatId();
       if (seatId) network.sitHouseSeat(seatId);
@@ -1050,6 +1071,7 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
   if (mode === 'bowling') return { primary: bowlingMode.isCharging ? 'Release' : 'Throw', secondary: '' };
   if (mode === 'arena') return { primary: arenaView.isNearExit() ? 'Leave' : 'Stone', secondary: '' };
   if (mode === 'house') {
+    if (houseView.isNearArcade()) return { primary: 'Arcade', secondary: '' };
     const primary = houseView.isSeated()
       ? 'Stand'
       : houseView.isNearAccessCard()
@@ -1060,9 +1082,11 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
             ? (houseView.isToiletDoorOpen() ? 'Close' : 'Tap Card')
             : houseView.isNearMiddlePartition()
               ? (houseView.isMiddlePartitionOpen() ? 'Close' : 'Open')
-              : houseView.nearbySeatId()
-                ? 'Sit'
-                : '';
+              : houseView.isNearJukebox()
+                ? 'Jukebox'
+                : houseView.nearbySeatId()
+                  ? 'Sit'
+                  : '';
     return { primary, secondary: '' };
   }
   if (reelGame) return { primary: 'Reel', secondary: 'Lift' };
@@ -2596,7 +2620,7 @@ matchMedia('(max-width: 640px)').addEventListener('change', () => {
 });
 
 function renderShopHistory(wallet: ShopPlayerData, config: ShopConfig): void {
-  const typeNames = { 'fish-sale': 'Sale', 'scrap-recycle': 'Recycling', purchase: 'Purchase', 'trophy-award': 'Trophy earned', 'trophy-sale': 'Trophy sale' };
+  const typeNames = { 'fish-sale': 'Sale', 'scrap-recycle': 'Recycling', purchase: 'Purchase', 'trophy-award': 'Trophy earned', 'trophy-sale': 'Trophy sale', 'minigame-reward': 'Arcade reward' };
   const filters = document.createElement('div');
   filters.className = 'shop-filters';
   filters.append(shopSelect('Filter transactions', [['all', 'All transactions'], ['purchase', 'Purchases'], ['sales', 'Sales'], ['scrap', 'Scrap transactions'], ['rides', 'Ride purchases']], historyFilter, (value) => {
@@ -2917,6 +2941,9 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
   joinButton.innerHTML = isReconnectAttempt ? 'Reconnecting…' : 'Joining…';
   network = new Network({
     joined: (message) => {
+      if (arcade.isOpen) arcade.close();
+      if (spaceArcade.isOpen) spaceArcade.close();
+      if (dinosaurArcade.isOpen) dinosaurArcade.close();
       reconnecting = false;
       window.clearTimeout(reconnectTimer);
       observeServerTime(message.serverTime);
@@ -2927,6 +2954,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       houseMode = false;
       appRoot.classList.remove('in-house');
       houseView.close();
+      economyHudHome.prepend(economyHud);
       if (bowlingMode.isActive) bowlingMode.handleExit('reconnect');
       appRoot.classList.remove('in-bowling');
       currentArenaParty = null;
@@ -3719,6 +3747,9 @@ window.addEventListener('keydown', (event) => {
       return;
     }
     if (key === 'e' && joined && !event.repeat) {
+      if (houseView.isNearArcade()) {
+        event.preventDefault(); keys.clear(); mouseTurnRemaining = 0; nearbyArcade().open(); return;
+      }
       if (houseView.isSeated()) {
         event.preventDefault();
         network.standHouseSeat();
@@ -3976,8 +4007,10 @@ function animate(now: number): void {
   }
   if (joined && !arenaMode && !houseMode && !inBowling) scene.stepCorrection(delta);
   if (joined && houseMode && !reelGame) {
-    const forward = input.forward;
-    const stickTurn = input.turn;
+    const arcadeOpen = arcade.isOpen || spaceArcade.isOpen || dinosaurArcade.isOpen;
+    if (arcadeOpen) mouseTurnRemaining = 0;
+    const forward = jukebox.isOpen || arcadeOpen ? 0 : input.forward;
+    const stickTurn = jukebox.isOpen || arcadeOpen ? 0 : input.turn;
     let turn = stickTurn;
     if (stickTurn === 0 && mouseTurnRemaining !== 0 && delta > 0) {
       const maxTurn = HOUSE_CONFIG.playerTurnRate * delta * 1.35;
@@ -4048,6 +4081,11 @@ function animate(now: number): void {
   }
   if (joined) {
     voice.updateSpatialAudio(scene.mapPlayers(), selfId, now);
+    houseJukeboxPrompt.classList.toggle('hidden', !houseMode || jukebox.isOpen || !houseView.isNearJukebox());
+    if (houseMode) {
+      jukebox.setDistance(houseView.distanceToJukebox());
+      syncMusicDuck();
+    }
     if (arenaMode || houseMode || inBowling) {
       theater.setNearby(false);
       seatPrompt.classList.add('hidden');

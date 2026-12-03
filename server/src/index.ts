@@ -1,4 +1,8 @@
 import 'dotenv/config';
+import { createDinosaur, stepDinosaur, DINO_COMPUTER, type DinosaurState } from '../../shared/dinosaur.js';
+import { createSpaceState, stepSpace, SPACE_COMPUTER, type SpaceState } from '../../shared/spaceImpact.js';
+import { createFlappyState, stepFlappy, FLAPPY_COMPUTER, type FlappyState } from '../../shared/flappyBird.js';
+const flappyRuns = new WeakMap<WebSocket, { id: string; state: FlappyState | SpaceState | DinosaurState; started: number; room: string; game: 'flappy' | 'space' | 'dino' }>();
 import { createServer } from 'node:http';
 import type { Socket as NetSocket } from 'node:net';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
@@ -27,7 +31,7 @@ import { addArenaPlayer, arenaSnapshot, arenaStoneAction, createCrocodileArena, 
 import { SHOP_CONFIG } from './shop.js';
 import { BOWLING_CONFIG, type BowlingSnapshot } from '../../shared/bowlingConfig.js';
 import { BowlingGame, type BowlingEvent } from './bowling.js';
-import { getHouseDoorWorldPosition, getHouseSeat, HOUSE_CONFIG, HOUSE_SEAT_USE_RADIUS, isInsideHouseBounds, isNearAccessCardSpot, isNearMiddlePartition, isNearToiletDoor, type HouseSnapshot } from '../../shared/houseConfig.js';
+import { getHouseDoorWorldPosition, getHouseSeat, HOUSE_CONFIG, HOUSE_SEAT_USE_RADIUS, isInsideHouseBounds, isNearAccessCardSpot, isNearHouseJukebox, isNearMiddlePartition, isNearToiletDoor, type HouseSnapshot } from '../../shared/houseConfig.js';
 import { initializeFileLogging } from './logger.js';
 import { isPlayerEmoji } from '../../shared/emojiReactions.js';
 import { SHOP_SLOTS } from '../../shared/shop.js';
@@ -2297,6 +2301,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'houseLeave') {
+      flappyRuns.delete(socket);
       if (!player.inHouse) return;
       if (message.fromDoor === true && !player.hasHouseAccessCard) {
         send(socket, { type: 'notice', message: 'Access Card required to exit through the door! Grab one right beside the entrance.' });
@@ -2306,7 +2311,57 @@ wss.on('connection', (socket) => {
       return;
     }
 
-    if ((player.arenaInstanceId || player.bowlingInstanceId || player.inHouse) && message.type !== 'chat') return;
+    if (typeof message.type === 'string' && /^(flappy|space|dino):/.test(message.type)) {
+      const game = message.type.startsWith('dino:') ? 'dino' : message.type.startsWith('space:') ? 'space' : 'flappy';
+      const field = game === 'dino' ? 'dinoBest' : game === 'space' ? 'spaceBest' : 'flappyBest';
+      const computer = game === 'dino' ? DINO_COMPUTER : game === 'space' ? SPACE_COMPUTER : FLAPPY_COMPUTER;
+      const near = player.inHouse && Math.hypot(player.x - computer.x, player.z - computer.z) <= computer.radius;
+      if (message.type === `${game}:cancel` || !near) {
+        flappyRuns.delete(socket);
+        if (!near) send(socket, { type: `${game}:error`, message: 'Walk closer to the arcade computer.' });
+        return;
+      }
+      if (message.type === `${game}:open`) {
+        send(socket, { type: `${game}:board`, entries: persistentData.flappyBoard(field).slice(0, 10), best: persistentData.flappyBest(room.id, player.name, field) });
+      } else if (message.type === `${game}:start`) {
+        const seed = Math.floor(Math.random() * 0xffffffff);
+        const id = randomUUID();
+        flappyRuns.set(socket, { id, state: game === 'dino' ? createDinosaur(seed) : game === 'space' ? createSpaceState(seed) : createFlappyState(seed), started: Date.now(), room: room.id, game });
+        send(socket, { type: `${game}:start`, runId: id, seed });
+      } else if (message.type === `${game}:input`) {
+        const run = flappyRuns.get(socket);
+        if (!run || run.id !== message.runId || run.room !== room.id || run.game !== game) return;
+        const validInput = game === 'dino' ? typeof message.jump === 'boolean' && typeof message.duck === 'boolean' : game === 'space' ? typeof message.fire === 'boolean' && [-1, 0, 1].includes(Number(message.direction)) && typeof message.direction === 'number' : typeof message.flap === 'boolean';
+        if (message.tick !== run.state.tick + 1 || !validInput
+          || Number(message.tick) > (Date.now() - run.started) * 0.06 + 60 || Number(message.tick) > 72000) {
+          flappyRuns.delete(socket);
+          send(socket, { type: `${game}:error`, message: 'Run timing was interrupted. Start a new game.' });
+          return;
+        }
+        if ('obstacles' in run.state) stepDinosaur(run.state, message.jump === true, message.duck === true);
+        else if ('enemies' in run.state) stepSpace(run.state, Number(message.direction), message.fire === true);
+        else stepFlappy(run.state, message.flap === true);
+        if (run.state.ended) {
+          flappyRuns.delete(socket);
+          try {
+            const result = await persistentData.recordFlappy(room.id, player.name, run.state.score, field);
+            player.shop = persistentData.playerEconomy(room.id, player.name);
+            send(socket, { type: 'shop_state', shop: player.shop, config: SHOP_CONFIG, items: inventoryStore.list(player.id), fishPrices: Object.fromEntries(FISH_CONFIG.species.map((species) => [species.id, SHOP_CONFIG.baseValues[species.id] ?? 0])) });
+            send(socket, { type: `${game}:result`, score: run.state.score, ...result, entries: persistentData.flappyBoard(field).slice(0, 10) });
+          } catch {
+            send(socket, { type: `${game}:error`, message: 'Could not save this result. No reward was confirmed.' });
+          }
+        }
+      }
+      return;
+    }
+    const officeJukeboxMessage = message.type === 'jukebox:enqueue' || message.type === 'jukebox:enqueue-library'
+      || message.type === 'jukebox:skip' || message.type === 'jukebox:ended' || message.type === 'jukebox:failed';
+    if ((player.arenaInstanceId || player.bowlingInstanceId || (player.inHouse && !officeJukeboxMessage)) && message.type !== 'chat') return;
+
+    const canQueueJukebox = () => player.inHouse
+      ? isNearHouseJukebox(player.x, player.z, 1)
+      : Math.hypot(player.x - WORLD_CONFIG.jukebox.x, player.z - WORLD_CONFIG.jukebox.z) <= WORLD_CONFIG.jukebox.interactionRadius + 1;
 
     if (message.type === 'jukebox:enqueue') {
       const videoId = typeof message.videoId === 'string' ? message.videoId : '';
@@ -2314,7 +2369,7 @@ wss.on('connection', (socket) => {
         send(socket, { type: 'jukebox:error', message: 'That song could not be added. Search for it again and try once more.' });
         return;
       }
-      if (Math.hypot(player.x - WORLD_CONFIG.jukebox.x, player.z - WORLD_CONFIG.jukebox.z) > WORLD_CONFIG.jukebox.interactionRadius + 1) {
+      if (!canQueueJukebox()) {
         send(socket, { type: 'jukebox:error', message: 'Walk closer to the jukebox to add a song.' });
         return;
       }
@@ -2346,7 +2401,7 @@ wss.on('connection', (socket) => {
         send(socket, { type: 'jukebox:error', message: 'That in-app music file is no longer available.' });
         return;
       }
-      if (Math.hypot(player.x - WORLD_CONFIG.jukebox.x, player.z - WORLD_CONFIG.jukebox.z) > WORLD_CONFIG.jukebox.interactionRadius + 1) {
+      if (!canQueueJukebox()) {
         send(socket, { type: 'jukebox:error', message: 'Walk closer to the jukebox to add a song.' });
         return;
       }
@@ -2373,6 +2428,10 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'jukebox:skip') {
+      if (player.inHouse && !canQueueJukebox()) {
+        send(socket, { type: 'jukebox:error', message: 'Walk closer to the TV to skip a song.' });
+        return;
+      }
       if (!room.jukebox.current) return;
       if (room.jukebox.current.requesterId === player.id) {
         advanceJukebox(room);

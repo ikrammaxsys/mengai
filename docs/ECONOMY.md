@@ -23,6 +23,14 @@ The coin, scrap, and Koi testing overrides require `NODE_ENV=development` or `NO
 - Public player snapshots contain equipment and seating state. Wallets, favourites, trophy receipts, and the most recent 100 transaction records travel only to the owning connection.
 - Economy changes serialize through the JSON write queue. The server publishes changes after writing and renaming a temporary file.
 
+## Office arcade rewards
+
+Dinosaur Runner also has independent personal/global records with the same 30-coin personal reward and additional 50-coin global bonus. See [Dinosaur Runner](DINOSAUR_RUNNER.md).
+
+Space Impact 3 uses the same 30-coin personal / 50-coin additional global reward rule, with its own saved scores and global leaderboard. See [Space Impact 3](SPACE_IMPACT.md).
+
+Flappy Bird awards 30 coins for a strictly higher personal score in the current room, plus 50 coins for a strictly higher global score across saved rooms. The first positive score qualifies; ties receive no reward for the tied record category. Record and wallet updates share the serialized save queue. See [arcade rules and protocol](FLAPPY_BIRD.md).
+
 ## Save recovery
 
 Saved progress is associated with a room and a case-insensitive player name. To restore it, join the same room using the same name; no save key or operator migration is required. The resume token remains only for reconnecting to the same live session.

@@ -1,9 +1,14 @@
 import * as THREE from 'three';
+import { FLAPPY_COMPUTER } from '../../shared/flappyBird';
+import { SPACE_COMPUTER } from '../../shared/spaceImpact';
+import { DINO_COMPUTER } from '../../shared/dinosaur';
 import {
   findNearestHouseSeat,
   getHouseSeat,
   HOUSE_CONFIG,
+  HOUSE_JUKEBOX_TV,
   isNearAccessCardSpot,
+  isNearHouseJukebox,
   isNearMiddlePartition,
   isNearToiletDoor,
   resolveHouseCameraTarget,
@@ -13,7 +18,7 @@ import {
 } from '../../shared/houseConfig';
 import { buildHouseMap, type HouseMapRig } from './houseMap';
 import { animatePlayerCharacter, createPlayerCharacter, type CharacterRig } from './characterModel';
-import { createHeadAccessory } from './accessoryModels';
+import { createBodyAccessory, createHeadAccessory } from './accessoryModels';
 import { createContactShadow } from './lighting';
 
 export interface HouseViewCallbacks {
@@ -25,7 +30,7 @@ interface HouseAvatar {
   character: CharacterRig;
   color: string;
   strawHat: THREE.Group;
-  headAccessory: { id: string; model: THREE.Group } | null;
+  accessories: Partial<Record<'head' | 'body', { id: string; model: THREE.Group }>>;
   equipped: Record<string, string | null>;
   label: HTMLElement;
   targetX: number;
@@ -332,7 +337,8 @@ export class HouseView {
     }
     for (const [id, avatar] of this.avatars) {
       if (activeIds.has(id)) continue;
-      this.disposeHeadAccessory(avatar);
+      this.removeAccessory(avatar, 'head');
+      this.removeAccessory(avatar, 'body');
       this.scene.remove(avatar.group);
       avatar.label.remove();
       this.avatars.delete(id);
@@ -389,6 +395,29 @@ export class HouseView {
       if (player.seatedSeatId) occupied.add(player.seatedSeatId);
     }
     return findNearestHouseSeat(this.predictedPlayer.x, this.predictedPlayer.z, occupied)?.id ?? null;
+  }
+
+  distanceToJukebox(): number {
+    const player = this.predictedPlayer;
+    return player ? Math.hypot(player.x - HOUSE_JUKEBOX_TV.x, player.z - HOUSE_JUKEBOX_TV.z) : Infinity;
+  }
+
+  isNearJukebox(): boolean {
+    const player = this.predictedPlayer;
+    return player !== null && isNearHouseJukebox(player.x, player.z);
+  }
+
+  isNearArcade(): boolean {
+    const player = this.predictedPlayer;
+    return this.isNearDinosaurArcade() || this.isNearSpaceArcade() || (player !== null && Math.hypot(player.x - FLAPPY_COMPUTER.x, player.z - FLAPPY_COMPUTER.z) <= FLAPPY_COMPUTER.radius);
+  }
+  isNearDinosaurArcade(): boolean {
+    const player = this.predictedPlayer;
+    return player !== null && Math.hypot(player.x - DINO_COMPUTER.x, player.z - DINO_COMPUTER.z) <= DINO_COMPUTER.radius;
+  }
+  isNearSpaceArcade(): boolean {
+    const player = this.predictedPlayer;
+    return player !== null && Math.hypot(player.x - SPACE_COMPUTER.x, player.z - SPACE_COMPUTER.z) <= SPACE_COMPUTER.radius;
   }
 
   isNearExit(): boolean {
@@ -533,6 +562,9 @@ export class HouseView {
     } else if (nearPartition) {
       const action = this.middlePartitionOpen ? 'close' : 'open';
       this.exitPrompt.innerHTML = `Press <kbd>E</kbd> to ${action} glass door`;
+      this.exitPrompt.classList.remove('hidden');
+    } else if (this.isNearArcade()) {
+      this.exitPrompt.innerHTML = this.isNearDinosaurArcade() ? 'Press <kbd>E</kbd> to play Dinosaur Runner' : this.isNearSpaceArcade() ? 'Press <kbd>E</kbd> to play Space Impact 3' : 'Press <kbd>E</kbd> to play Flappy Bird';
       this.exitPrompt.classList.remove('hidden');
     } else if (nearSeat) {
       this.exitPrompt.innerHTML = 'Press <kbd>E</kbd> to sit';
@@ -1074,30 +1106,36 @@ export class HouseView {
     return root;
   }
 
-  private disposeHeadAccessory(avatar: HouseAvatar): void {
-    if (!avatar.headAccessory) return;
-    avatar.headAccessory.model.removeFromParent();
-    avatar.headAccessory.model.traverse((part) => {
-      if (part instanceof THREE.Mesh) (part.material as THREE.Material).dispose();
+  private removeAccessory(avatar: HouseAvatar, slot: 'head' | 'body'): void {
+    const accessory = avatar.accessories[slot];
+    if (!accessory) return;
+    accessory.model.removeFromParent();
+    const materials = new Set<THREE.Material>();
+    accessory.model.traverse((part) => {
+      if (part instanceof THREE.Mesh) {
+        for (const material of Array.isArray(part.material) ? part.material : [part.material]) materials.add(material);
+      }
     });
-    avatar.headAccessory = null;
+    materials.forEach((material) => material.dispose());
+    delete avatar.accessories[slot];
+  }
+
+  private syncAccessory(avatar: HouseAvatar, slot: 'head' | 'body', id: string | null): void {
+    if ((avatar.accessories[slot]?.id ?? null) === id) return;
+    this.removeAccessory(avatar, slot);
+    if (!id) return;
+    const model = slot === 'head' ? createHeadAccessory(id) : createBodyAccessory(id);
+    if (model) {
+      avatar.character.root.add(model);
+      avatar.accessories[slot] = { id, model };
+    }
   }
 
   private applyCosmetics(avatar: HouseAvatar): void {
     const equipped = avatar.equipped;
-    avatar.character.bodyMaterial.color.set(equipped.body === 'fishing-vest' ? '#6d8b67' : avatar.color);
     avatar.strawHat.visible = equipped.head === 'straw-hat';
-    const nextHead = equipped.head && equipped.head !== 'straw-hat' ? equipped.head : null;
-    if (avatar.headAccessory?.id !== nextHead) {
-      this.disposeHeadAccessory(avatar);
-      if (nextHead) {
-        const model = createHeadAccessory(nextHead);
-        if (model) {
-          avatar.character.root.add(model);
-          avatar.headAccessory = { id: nextHead, model };
-        }
-      }
-    }
+    this.syncAccessory(avatar, 'head', avatar.strawHat.visible ? null : equipped.head ?? null);
+    this.syncAccessory(avatar, 'body', equipped.body ?? null);
   }
 
   private createAvatar(player: HousePlayerSnapshot): HouseAvatar {
@@ -1122,7 +1160,7 @@ export class HouseView {
       character,
       color: player.color,
       strawHat,
-      headAccessory: null,
+      accessories: {},
       equipped: player.equipped ?? {},
       label,
       targetX: player.x,
@@ -1137,7 +1175,8 @@ export class HouseView {
 
   private clearAvatars(): void {
     for (const avatar of this.avatars.values()) {
-      this.disposeHeadAccessory(avatar);
+      this.removeAccessory(avatar, 'head');
+      this.removeAccessory(avatar, 'body');
       this.scene.remove(avatar.group);
       avatar.label.remove();
     }

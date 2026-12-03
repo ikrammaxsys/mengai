@@ -379,6 +379,10 @@ export class Network {
       let message: Record<string, unknown>;
       try { message = JSON.parse(raw) as Record<string, unknown>; } catch { return; }
       switch (message.type) {
+        case 'flappy:board': case 'flappy:start': case 'flappy:result': case 'flappy:error':
+        case 'space:board': case 'space:start': case 'space:result': case 'space:error':
+        case 'dino:board': case 'dino:start': case 'dino:result': case 'dino:error':
+          window.dispatchEvent(new CustomEvent('flappy:response', { detail: message })); break;
         case 'joined': this.handlers.joined(message as unknown as Parameters<Handlers['joined']>[0]); break;
         case 'state':
           {
@@ -674,6 +678,8 @@ export class Network {
     this.pendingMovePayload = null;
     this.socket?.close();
   }
+  sendFlappy(message: import('../../shared/flappyBird').FlappyRequest | import('../../shared/spaceImpact').SpaceRequest | import('../../shared/dinosaur').DinosaurRequest): void { this.send(message); }
+
   private send(message: object): void {
     const socket = this.socket;
     if (socket?.readyState !== WebSocket.OPEN) return;

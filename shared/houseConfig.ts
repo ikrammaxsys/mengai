@@ -9,6 +9,12 @@ export interface HouseBoxCollider {
   blocksCamera?: boolean;
 }
 
+export const HOUSE_JUKEBOX_TV = { x: 4.32, z: -7.1, interactionRadius: 2.5 } as const;
+
+export function isNearHouseJukebox(x: number, z: number, slack = 0): boolean {
+  return Math.hypot(x - HOUSE_JUKEBOX_TV.x, z - HOUSE_JUKEBOX_TV.z) <= HOUSE_JUKEBOX_TV.interactionRadius + slack;
+}
+
 export const HOUSE_CONFIG = {
   /**
    * Vertical 3-room connected office floorplan (North -> Center -> South):

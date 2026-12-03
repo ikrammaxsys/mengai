@@ -14,6 +14,8 @@ Open **Garage** from the HUD or press **B**. Choose an owned ride, set its colou
 
 Press **L** while mounted to dismount, or near your parked ride to mount. Otherwise, **L** summons your active ride, your favourite, or the first ride you own, in that order.
 
+While mounted, the avatar stays in a fixed riding pose without walking, idle bobbing, or dancing. The horse or motorcycle continues to animate as it moves. Walking animation resumes after dismounting.
+
 ## Configuration and network
 
 The shop configuration provides the six default rides with prices, colour palettes, top-speed multipliers, acceleration, braking, steering, collision clearance and seat height. `transportCooldownMs` controls the time between summons. Custom shop configurations can include entries in the `transport` slot.

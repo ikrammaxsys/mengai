@@ -2,7 +2,7 @@
   "version": 1,
   "snapshots": [
     {
-      "revision": "0f3740c1-23b0-46c9-ad53-9498053b00ad",
+      "revision": "6dc0a9b7-fd5e-46e5-9c1c-4e27e71c81e6",
       "rooms": {
         "1": {
           "1": {
@@ -69,7 +69,7 @@
             "favouriteTransport": null
           },
           "3": {
-            "coins": 999999999,
+            "coins": 1000000079,
             "scrap": 999999999,
             "ownedItems": [
               "fishing-vest",
@@ -295,6 +295,110 @@
                   "scrap": 999999999
                 },
                 "at": 1796088866224
+              },
+              {
+                "id": "376e7f32-3b04-4c13-8eef-400945992cac",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270047650
+              },
+              {
+                "id": "46be0311-92c8-44c5-9d48-0aa3a91a6fc2",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270054768
+              },
+              {
+                "id": "1c1e10ea-5f70-40d1-af20-d059a7c8c29a",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270091235
+              },
+              {
+                "id": "9c69dfc5-4fdd-476b-a39a-8b4a01ccad54",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270303652
+              },
+              {
+                "id": "931c53bc-d271-49b7-ba1d-255b9a24cb52",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270353185
+              },
+              {
+                "id": "6f408bcc-30e8-48fb-8899-41fe14540053",
+                "type": "minigame-reward",
+                "itemId": "space-impact-3",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270902046
+              },
+              {
+                "id": "c5cb3fd1-8aad-4d11-baf6-686aa0b1ffe5",
+                "type": "minigame-reward",
+                "itemId": "space-impact-3",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796271028901
+              },
+              {
+                "id": "064c524d-12af-4f09-8f4f-ca3be1ec1812",
+                "type": "minigame-reward",
+                "itemId": "dinosaur-runner",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796276540310
               }
             ],
             "trophies": [],
@@ -454,11 +558,52 @@
             "transportColors": {},
             "favouriteTransport": null
           }
+        },
+        "avatar-review": {
+          "avatar two": {
+            "coins": 999999899,
+            "scrap": 999999999,
+            "ownedItems": [
+              "fishing-vest"
+            ],
+            "equipped": {
+              "head": null,
+              "body": null,
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-12-03",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": true,
+            "transactions": [
+              {
+                "id": "ac2ea1d2-e0df-482e-bbd6-050bd55a0e85",
+                "type": "purchase",
+                "itemId": "fishing-vest",
+                "quantity": 1,
+                "coins": -100,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999899,
+                  "scrap": 999999999
+                },
+                "at": 1796279219189
+              }
+            ],
+            "trophies": [],
+            "favouriteCatchIds": []
+          }
         }
       }
     },
     {
-      "revision": "5683aea1-f891-47f6-bdd4-162159a92fc1",
+      "revision": "ab253c8c-ffd6-49ec-8764-49fc80c6ed5c",
       "rooms": {
         "1": {
           "1": {
@@ -525,7 +670,7 @@
             "favouriteTransport": null
           },
           "3": {
-            "coins": 999999999,
+            "coins": 1000000079,
             "scrap": 999999999,
             "ownedItems": [
               "fishing-vest",
@@ -751,6 +896,110 @@
                   "scrap": 999999999
                 },
                 "at": 1796088866224
+              },
+              {
+                "id": "376e7f32-3b04-4c13-8eef-400945992cac",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270047650
+              },
+              {
+                "id": "46be0311-92c8-44c5-9d48-0aa3a91a6fc2",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270054768
+              },
+              {
+                "id": "1c1e10ea-5f70-40d1-af20-d059a7c8c29a",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270091235
+              },
+              {
+                "id": "9c69dfc5-4fdd-476b-a39a-8b4a01ccad54",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270303652
+              },
+              {
+                "id": "931c53bc-d271-49b7-ba1d-255b9a24cb52",
+                "type": "minigame-reward",
+                "itemId": "flappy-bird",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270353185
+              },
+              {
+                "id": "6f408bcc-30e8-48fb-8899-41fe14540053",
+                "type": "minigame-reward",
+                "itemId": "space-impact-3",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796270902046
+              },
+              {
+                "id": "c5cb3fd1-8aad-4d11-baf6-686aa0b1ffe5",
+                "type": "minigame-reward",
+                "itemId": "space-impact-3",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796271028901
+              },
+              {
+                "id": "064c524d-12af-4f09-8f4f-ca3be1ec1812",
+                "type": "minigame-reward",
+                "itemId": "dinosaur-runner",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796276540310
               }
             ],
             "trophies": [],
@@ -905,6 +1154,49 @@
             "pinnedItem": null,
             "firstPurchase": false,
             "transactions": [],
+            "trophies": [],
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
+          }
+        },
+        "avatar-review": {
+          "avatar two": {
+            "coins": 999999999,
+            "scrap": 999999999,
+            "ownedItems": [
+              "fishing-vest"
+            ],
+            "equipped": {
+              "head": null,
+              "body": "fishing-vest",
+              "feet": null,
+              "rodSkin": null,
+              "bobber": null,
+              "held": null,
+              "chair": null
+            },
+            "dailySold": {
+              "date": "2026-12-03",
+              "count": 0
+            },
+            "pinnedItem": null,
+            "firstPurchase": true,
+            "transactions": [
+              {
+                "id": "ac2ea1d2-e0df-482e-bbd6-050bd55a0e85",
+                "type": "purchase",
+                "itemId": "fishing-vest",
+                "quantity": 1,
+                "coins": -100,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999899,
+                  "scrap": 999999999
+                },
+                "at": 1796279219189
+              }
+            ],
             "trophies": [],
             "favouriteCatchIds": [],
             "transportColors": {},
