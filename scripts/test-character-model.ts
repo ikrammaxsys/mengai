@@ -4,9 +4,9 @@ import { animatePlayerCharacter, createPlayerCharacter } from '../client/src/cha
 import { createBodyAccessory } from '../client/src/accessoryModels';
 
 const characters = ['#ff7043', '#35a36b'].map(createPlayerCharacter);
-for (const rig of characters) {
+for (const [index, rig] of characters.entries()) {
   rig.hat.visible = false;
-  assert.equal(rig.bodyMaterial.color.getHexString(), 'f5f1e6', 'Player color must not tint the white shirt');
+  assert.equal(rig.bodyMaterial.color.getHexString(), ['ff7043', '35a36b'][index], 'Shirt must use the assigned player color');
   const bounds = new THREE.Box3().setFromObject(rig.root);
   assert.ok(bounds.min.y >= -0.01 && bounds.max.y < 2.1, 'Character must fit the existing ground and headwear height');
   const vest = createBodyAccessory('fishing-vest');
@@ -38,4 +38,5 @@ for (const rig of characters) {
   });
 }
 assert.notEqual(characters[0].bodyMaterial, characters[1].bodyMaterial, 'Players must not share mutable shirt materials');
-console.log('Character model checks passed: fixed white shirt, bounds, clothing attachment, walking, cloning, and finite geometry.');
+assert.notEqual(characters[0].bodyMaterial.color.getHexString(), characters[1].bodyMaterial.color.getHexString(), 'Different player colors must produce different shirts');
+console.log('Character model checks passed: player shirt colors, bounds, clothing attachment, walking, cloning, and finite geometry.');

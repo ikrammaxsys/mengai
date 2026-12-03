@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { FishingProfile, Player, PlayerSnapshot, Room } from './types.js';
 import { FISH_CONFIG } from '../../shared/fishConfig.js';
 import { createWeatherSnapshot } from '../../shared/weatherConfig.js';
@@ -84,7 +84,7 @@ export class Rooms {
       const player: Player = {
       id,
       name,
-      color: COLORS[index % COLORS.length],
+      color: COLORS[randomInt(COLORS.length)],
       x: Math.cos(angle) * radius,
       z: Math.sin(angle) * radius,
       facing: 0,

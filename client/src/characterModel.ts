@@ -65,7 +65,7 @@ function addStroke(root: THREE.Group, points: THREE.Vector3[], radius: number, m
 
 export function createPlayerCharacter(color: string): CharacterRig {
   const root = new THREE.Group();
-  const bodyMaterial = standardMaterial('#f5f1e6', { roughness: 0.9 });
+  const bodyMaterial = standardMaterial(color, { roughness: 0.9 });
   const skinMaterial = standardMaterial('#dca965', { roughness: 0.86 });
   const darkMaterial = standardMaterial('#292a28', { roughness: 0.9 });
   const frameMaterial = standardMaterial('#b5bbc0', { roughness: 0.4, metalness: 0.55 });
