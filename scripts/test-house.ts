@@ -37,7 +37,7 @@ assert.equal(isInsideHouseBounds(-10.1, -14.0), true, 'Go straight north toward 
 assert.equal(isInsideHouseBounds(-15.0, -29.5), true, 'West Room 1 interior should be walkable');
 assert.equal(isInsideHouseBounds(-15.0, -24.8), true, 'West Room 2 interior should be walkable');
 assert.equal(isInsideHouseBounds(-13.8, -18.0), true, 'Meeting Room walkway should be walkable');
-assert.equal(isInsideHouseBounds(-15.4, -15.8), false, 'Meeting Room conference table should block movement');
+assert.equal(isInsideHouseBounds(-17.2, -15.8), false, 'ROOM 4iC conference table should block movement');
 assert.equal(isInsideHouseBounds(-15.4, -12.4), true, 'Extended Meeting Room behind sofa should be walkable');
 assert.equal(isInsideHouseBounds(-11.8, -12.7), true, 'Sofa lounge area in front of Meeting Room glass wall should be walkable');
 assert.equal(isInsideHouseBounds(-13.5, -9.2), true, 'Toilet 1 interior should be walkable');

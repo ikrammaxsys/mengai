@@ -452,30 +452,30 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
     scene.add(group);
   };
 
-  /** Sliding glass window along the East wall (x = maxX) with a sunny outdoor view beyond it. */
-  const addEastSlidingWindow = (z1: number, z2: number, sillH = 1.05, topH = 3.55) => {
+  /** Sliding glass window along an East or West perimeter wall with a sunny outdoor view beyond it. */
+  const addSlidingWindowX = (wallX: number, inwardSign: 1 | -1, z1: number, z2: number, sillH = 1.05, topH = 3.55) => {
     const span = z2 - z1;
     const cz = (z1 + z2) / 2;
     const winH = topH - sillH;
 
     // White wall below sill and above window header
     const sillWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, sillH, span), wallWhiteMat);
-    sillWall.position.set(maxX, sillH / 2, cz);
+    sillWall.position.set(wallX, sillH / 2, cz);
     const sillBase = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, span), baseboardMat);
-    sillBase.position.set(maxX, 0.07, cz);
+    sillBase.position.set(wallX, 0.07, cz);
     const topWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, wallH - topH, span), wallWhiteMat);
-    topWall.position.set(maxX, topH + (wallH - topH) / 2, cz);
+    topWall.position.set(wallX, topH + (wallH - topH) / 2, cz);
     const sillLedge = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, span), wallLightMat);
-    sillLedge.position.set(maxX - 0.04, sillH, cz);
+    sillLedge.position.set(wallX + inwardSign * 0.04, sillH, cz);
     scene.add(sillWall, sillBase, topWall, sillLedge);
 
     // Outer aluminum sliding window tracks
     const trackTop = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, span), wallDarkMat);
-    trackTop.position.set(maxX, topH - 0.04, cz);
+    trackTop.position.set(wallX, topH - 0.04, cz);
     const trackBot = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.08, span), wallDarkMat);
-    trackBot.position.set(maxX, sillH + 0.04, cz);
+    trackBot.position.set(wallX, sillH + 0.04, cz);
     const jambN = new THREE.Mesh(new THREE.BoxGeometry(0.2, winH, 0.08), wallDarkMat);
-    jambN.position.set(maxX, sillH + winH / 2, z1 + 0.04);
+    jambN.position.set(wallX, sillH + winH / 2, z1 + 0.04);
     const jambS = jambN.clone();
     jambS.position.z = z2 - 0.04;
     scene.add(trackTop, trackBot, jambN, jambS);
@@ -487,11 +487,11 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
       const sz = z1 + sashSpan * (i + 0.5);
       const trackOffset = i % 2 === 0 ? -0.04 : 0.04;
       const pane = new THREE.Mesh(new THREE.BoxGeometry(0.03, winH - 0.18, sashSpan - 0.06), glassMat);
-      pane.position.set(maxX + trackOffset, sillH + winH / 2, sz);
+      pane.position.set(wallX + trackOffset, sillH + winH / 2, sz);
       const stile = new THREE.Mesh(new THREE.BoxGeometry(0.07, winH - 0.08, 0.07), wallDarkMat);
-      stile.position.set(maxX + trackOffset, sillH + winH / 2, z1 + sashSpan * (i + 1));
+      stile.position.set(wallX + trackOffset, sillH + winH / 2, z1 + sashSpan * (i + 1));
       const latch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.24, 0.04), handleMat);
-      latch.position.set(maxX + trackOffset - 0.04, sillH + winH * 0.48, z1 + sashSpan * (i + 1) - 0.08);
+      latch.position.set(wallX + trackOffset + inwardSign * 0.04, sillH + winH * 0.48, z1 + sashSpan * (i + 1) - 0.08);
       scene.add(pane, stile, latch);
     }
 
@@ -506,12 +506,10 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
       sky.addColorStop(1, '#c8ecfa');
       bctx.fillStyle = sky;
       bctx.fillRect(0, 0, 512, 175);
-      // Soft clouds
       bctx.fillStyle = 'rgba(255,255,255,0.85)';
       for (const [cx, cy, r] of [[95, 58, 26], [122, 54, 22], [290, 48, 28], [322, 52, 22], [435, 68, 24]]) {
         bctx.beginPath(); bctx.arc(cx, cy, r, 0, Math.PI * 2); bctx.fill();
       }
-      // Distant hills & bright green island lawn
       bctx.fillStyle = '#7fbf7a';
       bctx.beginPath();
       bctx.moveTo(0, 175);
@@ -523,7 +521,6 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
       bctx.fill();
       bctx.fillStyle = '#9bd186';
       bctx.fillRect(0, 195, 512, 61);
-      // Low-poly style tree silhouettes
       for (const tx of [60, 155, 240, 350, 455]) {
         bctx.fillStyle = '#6c513c';
         bctx.fillRect(tx - 5, 168, 10, 34);
@@ -537,9 +534,16 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
       new THREE.PlaneGeometry(span + 0.6, winH + 0.4),
       new THREE.MeshBasicMaterial({ map: viewTex }),
     );
-    viewPlane.rotation.y = -Math.PI / 2;
-    viewPlane.position.set(maxX + 0.65, sillH + winH / 2, cz);
+    viewPlane.rotation.y = inwardSign * (Math.PI / 2);
+    viewPlane.position.set(wallX - inwardSign * 0.65, sillH + winH / 2, cz);
     scene.add(viewPlane);
+  };
+
+  const addEastSlidingWindow = (z1: number, z2: number, sillH = 1.05, topH = 3.55) => {
+    addSlidingWindowX(maxX, -1, z1, z2, sillH, topH);
+  };
+  const addWestSlidingWindow = (z1: number, z2: number, sillH = 1.05, topH = 3.55) => {
+    addSlidingWindowX(minX, 1, z1, z2, sillH, topH);
   };
 
   // ============================================================================
@@ -547,8 +551,10 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   // ============================================================================
   addWall(minX, minZ, maxX, minZ, wallH, wallWhiteMat); // North
   addWall(mainMinX, maxZ, maxX, maxZ, wallH, wallWhiteMat); // South
-  // West perimeter: x = -16.5 for 3 West glass rooms + 2 Toilets (z: -32..-2.5), stepping to x = -9 for lower Room 2 & Room 3
-  addWall(minX, minZ, minX, -2.5, wallH, wallWhiteMat);
+  // West perimeter: 3 West glass rooms + 2 Toilets (z: -32..-2.5), with a large back window in ROOM 4iC (z: -21.2..-12.2)
+  addWall(minX, minZ, minX, -21.2, wallH, wallWhiteMat);
+  addWestSlidingWindow(-21.2, -12.2);
+  addWall(minX, -12.2, minX, -2.5, wallH, wallWhiteMat);
   addWall(minX, -2.5, mainMinX, -2.5, wallH, wallWhiteMat);
   addWall(mainMinX, -2.5, mainMinX, maxZ, wallH, wallWhiteMat);
 
@@ -611,12 +617,59 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   }
   addFloorZone(minX + 0.15, minZ + 0.15, -13.35, -11.55, floorBeigeMat);
 
-  // West Room 3 (Meeting Room behind the sofa glass wall): conference table + warm cove lighting
-  addDeskBlock(-16.1, -18.2, -14.7, -13.6, deskWoodMat);
-  const meetingCoveLight = new THREE.PointLight('#ffe0a8', 1.1, 12, 1.5);
-  meetingCoveLight.position.set(-15.4, wallH - 0.5, -15.8);
+  // West Room 3 (ROOM 4iC big Meeting Room): large conference table + left-wall TV + ROOM 4iC door sign
+  addDeskBlock(-18.2, -19.2, -16.2, -13.6, deskWoodMat);
+  const meetingCoveLight = new THREE.PointLight('#ffe0a8', 1.1, 14, 1.4);
+  meetingCoveLight.position.set(-17.2, wallH - 0.5, -16.2);
   scene.add(meetingCoveLight);
-  addFloorLabel('MEETING ROOM', -15.4, -12.4, 2.8);
+  addFloorLabel('ROOM 4iC', -17.2, -12.4, 3.2);
+
+  // Wall-mounted TV on the left wall (z = -11.4, facing North -Z into ROOM 4iC)
+  const room4icTvGroup = new THREE.Group();
+  room4icTvGroup.position.set(-17.2, 2.05, -11.58);
+  room4icTvGroup.rotation.y = Math.PI;
+  const room4icBezel = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.32, 0.08), flatMat('#1b2026', 0.45, 0.35));
+  const room4icScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.2, 1.18),
+    new THREE.MeshBasicMaterial({ map: createMonitorTexture('ROOM 4iC', '#52b8ff', 11) }),
+  );
+  room4icScreen.position.z = 0.045;
+  const room4icBar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.07, 0.08), flatMat('#2a3038', 0.5, 0.3));
+  room4icBar.position.set(0, -0.73, 0.01);
+  room4icTvGroup.add(room4icBezel, room4icScreen, room4icBar);
+  scene.add(room4icTvGroup);
+
+  // "ROOM 4iC" sign above the front glass door (facing East +X into West Corridor)
+  const r4SignCanvas = document.createElement('canvas');
+  r4SignCanvas.width = 512;
+  r4SignCanvas.height = 128;
+  const r4ctx = r4SignCanvas.getContext('2d');
+  if (r4ctx) {
+    r4ctx.fillStyle = '#1f252d';
+    r4ctx.fillRect(0, 0, 512, 128);
+    r4ctx.fillStyle = '#52b8ff';
+    r4ctx.fillRect(0, 114, 512, 14);
+    r4ctx.fillStyle = '#f8fafc';
+    r4ctx.font = '700 50px system-ui, sans-serif';
+    r4ctx.textAlign = 'center';
+    r4ctx.textBaseline = 'middle';
+    r4ctx.fillText('ROOM 4iC', 256, 58);
+  }
+  const r4SignTex = new THREE.CanvasTexture(r4SignCanvas);
+  r4SignTex.colorSpace = THREE.SRGBColorSpace;
+  const r4DoorSign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.38, 1.55),
+    [
+      new THREE.MeshBasicMaterial({ map: r4SignTex }),
+      new THREE.MeshBasicMaterial({ map: r4SignTex }),
+      wallDarkMat,
+      wallDarkMat,
+      wallDarkMat,
+      wallDarkMat,
+    ],
+  );
+  r4DoorSign.position.set(-13.12, 2.82, -18.0);
+  scene.add(r4DoorSign);
 
   // West Room 2: Main Server Room (server racks with glowing LEDs, "NO SMOKING" sign & FM-200 green/red beacon!)
   addFloorZone(minX + 0.15, -27.35, -13.35, -22.15, flatMat('#d4dce0', 0.65));
@@ -985,7 +1038,9 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   addEastSlidingWindow(-13.2, -1.6);
   addWall(maxX, -1.6, maxX, 5.4, wallH, wallWhiteMat);
   addEastSlidingWindow(5.4, 15.2);
-  addWall(maxX, 15.2, maxX, maxZ, wallH, wallWhiteMat);
+  addWall(maxX, 15.2, maxX, 16.2, wallH, wallWhiteMat);
+  addEastSlidingWindow(16.2, 23.2);
+  addWall(maxX, 23.2, maxX, maxZ, wallH, wallWhiteMat);
 
   // 3 wall-mounted monitoring TVs in front of the 3 L-desk chairs
   addMonitoringTv(maxX - 0.14, 2.25, 0.55, 'SYSTEM MONITOR 01', '#38d39f', 1);
@@ -1049,21 +1104,39 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   };
   addHangingSign(-0.6, 11.2);
 
-  // Signature navy/steel-blue/white checkered lockers + "TEAMWORK makes the dream work" on West wall
-  const lockerColors = ['#1f3a60', '#7ea6c4', '#eef2f6'];
-  const lockerW = 0.56;
-  const lockerH = 0.62;
-  for (let col = 0; col < 12; col++) {
+  // Tall 3-row grey/steel-blue/navy lockers right after the KELUAR exit door (z: 4.9..7.1)
+  const tallLockerColors = ['#9aa4b0', '#5a82a6', '#1f3a60', '#7ea6c4'];
+  for (let col = 0; col < 4; col++) {
     for (let row = 0; row < 3; row++) {
-      const color = lockerColors[(col + row) % lockerColors.length];
-      const door = new THREE.Mesh(new THREE.BoxGeometry(0.42, lockerH - 0.03, lockerW - 0.03), flatMat(color, 0.65));
-      door.position.set(mainMinX + 0.34, 0.14 + row * lockerH + lockerH / 2, 6.8 + col * lockerW);
+      const color = tallLockerColors[(col + row) % tallLockerColors.length];
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.68, 0.51), flatMat(color, 0.62));
+      door.position.set(mainMinX + 0.35, 0.14 + row * 0.71 + 0.34, 6.85 - col * 0.54);
       const slot = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.12), wallDarkMat);
-      slot.position.set(mainMinX + 0.56, 0.14 + row * lockerH + lockerH * 0.62, 6.8 + col * lockerW);
+      slot.position.set(mainMinX + 0.58, 0.14 + row * 0.71 + 0.42, 6.85 - col * 0.54);
       scene.add(door, slot);
     }
   }
-  // Wall lettering above the lockers
+
+  // White structural pillar separating the tall lockers from the TEAMWORK bay
+  const westPillar = new THREE.Mesh(new THREE.BoxGeometry(0.56, wallH, 0.34), wallWhiteMat);
+  westPillar.position.set(mainMinX + 0.34, wallH / 2, 4.65);
+  scene.add(westPillar);
+
+  // Lower navy/steel-blue/white checkered lockers + "TEAMWORK makes the dream work" (z: 0.4..4.2)
+  const lockerColors = ['#1f3a60', '#7ea6c4', '#eef2f6'];
+  const lockerW = 0.52;
+  const lockerH = 0.56;
+  for (let col = 0; col < 7; col++) {
+    for (let row = 0; row < 3; row++) {
+      const color = lockerColors[(col + row) % lockerColors.length];
+      const door = new THREE.Mesh(new THREE.BoxGeometry(0.42, lockerH - 0.03, lockerW - 0.03), flatMat(color, 0.65));
+      door.position.set(mainMinX + 0.34, 0.12 + row * lockerH + lockerH / 2, 4.05 - col * lockerW);
+      const slot = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.04, 0.12), wallDarkMat);
+      slot.position.set(mainMinX + 0.56, 0.12 + row * lockerH + lockerH * 0.62, 4.05 - col * lockerW);
+      scene.add(door, slot);
+    }
+  }
+  // Wall lettering above the checkered lockers
   const quoteCanvas = document.createElement('canvas');
   quoteCanvas.width = 768;
   quoteCanvas.height = 192;
@@ -1080,21 +1153,161 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   const quoteTex = new THREE.CanvasTexture(quoteCanvas);
   quoteTex.colorSpace = THREE.SRGBColorSpace;
   const quotePlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(5.8, 1.45),
+    new THREE.PlaneGeometry(4.2, 1.05),
     new THREE.MeshBasicMaterial({ map: quoteTex, transparent: true, depthWrite: false }),
   );
   quotePlane.rotation.y = Math.PI / 2;
-  quotePlane.position.set(mainMinX + 0.16, 2.95, 10.2);
+  quotePlane.position.set(mainMinX + 0.16, 2.75, 2.35);
   scene.add(quotePlane);
 
-  // Glossy white storage cabinets continuing along the West wall in Room 2
-  for (let i = 0; i < 8; i++) {
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.15, 0.88), flatMat('#f2f4f7', 0.45));
-    cab.position.set(mainMinX + 0.36, 1.075, -1.6 + i * 0.92);
-    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.1, 0.02), baseboardMat);
-    seam.position.set(mainMinX + 0.6, 1.075, -1.6 + i * 0.92);
+  // Glossy white storage cabinets continuing North along the Room 2 West wall (z: -6.4..-0.3)
+  for (let i = 0; i < 7; i++) {
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.45, 0.88), flatMat('#f2f4f7', 0.45));
+    cab.position.set(mainMinX + 0.36, 1.225, -0.45 - i * 0.92);
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.02, 2.4, 0.02), baseboardMat);
+    seam.position.set(mainMinX + 0.6, 1.225, -0.45 - i * 0.92);
     scene.add(cab, seam);
   }
+
+  // Wall-mounted whiteboard between the white cabinets and the golden alcove (z: -10.8..-7.5)
+  const r2WbFrame = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.38, 2.8), flatMat('#48505a', 0.5, 0.3));
+  r2WbFrame.position.set(mainMinX + 0.15, 1.85, -9.0);
+  const r2WbSurface = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.26, 2.66), flatMat('#f8fafc', 0.3));
+  r2WbSurface.position.set(mainMinX + 0.18, 1.85, -9.0);
+  scene.add(r2WbFrame, r2WbSurface);
+
+  // Room 3 West wall (left side, matching real office photos from Innovation Lab corner going North):
+  // 1) Tall light-oak wood slat cabinet with "Innovation Hub BUILD" recessed niche (z: 13.5..15.5)
+  const oakMat = flatMat('#c9b296', 0.72);
+  const oakDarkMat = flatMat('#b39a7d', 0.75);
+  const cabCharcoalMat = flatMat('#23272e', 0.55);
+  const woodCabGroup = new THREE.Group();
+  woodCabGroup.position.set(mainMinX + 0.34, 0, 14.5);
+  const wcHeader = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.34, 2.02), cabCharcoalMat);
+  wcHeader.position.set(0, wallH - 0.17, 0);
+  const wcPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.16, 2.02), cabCharcoalMat);
+  wcPlinth.position.set(0, 0.08, 0);
+  // Left cabinet bay with upper doors, middle niche, and lower doors
+  const wcUpper = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.48, 1.24), oakMat);
+  wcUpper.position.set(0, 2.72, 0.38);
+  const wcLower = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.06, 1.24), oakMat);
+  wcLower.position.set(0, 0.69, 0.38);
+  const wcNicheBack = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.76, 1.24), oakDarkMat);
+  wcNicheBack.position.set(-0.16, 1.6, 0.38);
+  const wcNicheL = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.76, 0.06), oakMat);
+  wcNicheL.position.set(0, 1.6, 0.97);
+  const wcNicheR = wcNicheL.clone();
+  wcNicheR.position.z = -0.21;
+  // "Innovation Hub BUILD" plaque inside the niche
+  const hubCanvas = document.createElement('canvas');
+  hubCanvas.width = 384;
+  hubCanvas.height = 128;
+  const hctx = hubCanvas.getContext('2d');
+  if (hctx) {
+    hctx.fillStyle = '#d8dee6';
+    hctx.fillRect(16, 24, 352, 52);
+    hctx.fillStyle = '#334155';
+    hctx.font = '700 30px system-ui, sans-serif';
+    hctx.textAlign = 'center';
+    hctx.fillText('Innovation Hub', 192, 60);
+    hctx.fillStyle = '#cbd5e1';
+    hctx.fillRect(110, 82, 164, 30);
+    hctx.fillStyle = '#1e293b';
+    hctx.font = '700 20px system-ui, sans-serif';
+    hctx.fillText('BUILD', 192, 104);
+  }
+  const hubTex = new THREE.CanvasTexture(hubCanvas);
+  hubTex.colorSpace = THREE.SRGBColorSpace;
+  const hubPlaque = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.28), new THREE.MeshBasicMaterial({ map: hubTex }));
+  hubPlaque.rotation.y = Math.PI / 2;
+  hubPlaque.position.set(0.06, 1.48, 0.38);
+  woodCabGroup.add(wcHeader, wcPlinth, wcUpper, wcLower, wcNicheBack, wcNicheL, wcNicheR, hubPlaque);
+  // Right wood-slat panel section
+  const wcSlatBack = new THREE.Mesh(new THREE.BoxGeometry(0.42, wallH - 0.5, 0.76), oakDarkMat);
+  wcSlatBack.position.set(-0.02, 1.81, -0.62);
+  woodCabGroup.add(wcSlatBack);
+  for (let s = 0; s < 7; s++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.05, wallH - 0.5, 0.065), oakMat);
+    slat.position.set(0.21, 1.81, -0.94 + s * 0.105);
+    woodCabGroup.add(slat);
+  }
+  scene.add(woodCabGroup);
+
+  // 2) Grey 2x2 metal lockers right next to the wood cabinet (z: 12.1..13.35)
+  const greyLockerMat = flatMat('#cfd5db', 0.58, 0.2);
+  for (let col = 0; col < 2; col++) {
+    for (let row = 0; row < 2; row++) {
+      const lx = mainMinX + 0.32;
+      const ly = 0.62 + row * 1.04;
+      const lz = 13.05 - col * 0.62;
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.98, 0.58), greyLockerMat);
+      box.position.set(lx, ly, lz);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.04), wallDarkMat);
+      handle.position.set(lx + 0.22, ly - 0.08, lz + 0.2);
+      scene.add(box, handle);
+    }
+  }
+
+  // 3) 2x2 quad monitors on the white paneled wall (z: 9.8..11.8)
+  const quadScreenTex = createMonitorTexture('12:06  LIVE', '#38d39f', 8);
+  for (let col = 0; col < 2; col++) {
+    for (let row = 0; row < 2; row++) {
+      const mx = mainMinX + 0.17;
+      const my = 1.62 + row * 0.64;
+      const mz = 11.3 - col * 0.96;
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.58, 0.9), flatMat('#181c22', 0.45, 0.3));
+      bezel.position.set(mx, my, mz);
+      const isActive = row === 0 && col === 0;
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.84, 0.52),
+        isActive
+          ? new THREE.MeshBasicMaterial({ map: quadScreenTex })
+          : flatMat('#12151a', 0.25, 0.1),
+      );
+      screen.rotation.y = Math.PI / 2;
+      screen.position.set(mx + 0.03, my, mz);
+      scene.add(bezel, screen);
+    }
+  }
+
+  // 4) White fire exit door with 2 glass panes + glowing green "KELUAR" sign above it (z: 7.5..9.1)
+  const exitDoorZ = 8.3;
+  const exitDoorFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.38, 1.38), flatMat('#ebe9e2', 0.65));
+  exitDoorFrame.position.set(mainMinX + 0.15, 1.19, exitDoorZ);
+  scene.add(exitDoorFrame);
+  for (const pz of [exitDoorZ - 0.3, exitDoorZ + 0.3]) {
+    const pane = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.56, 0.38), glassMat);
+    pane.position.set(mainMinX + 0.19, 1.68, pz);
+    scene.add(pane);
+  }
+  const keluarCanvas = document.createElement('canvas');
+  keluarCanvas.width = 256;
+  keluarCanvas.height = 96;
+  const kctx = keluarCanvas.getContext('2d');
+  if (kctx) {
+    kctx.fillStyle = '#18c958';
+    kctx.fillRect(0, 0, 256, 96);
+    kctx.fillStyle = '#ffffff';
+    kctx.font = '800 44px system-ui, sans-serif';
+    kctx.textAlign = 'center';
+    kctx.textBaseline = 'middle';
+    kctx.fillText('KELUAR', 128, 48);
+  }
+  const keluarTex = new THREE.CanvasTexture(keluarCanvas);
+  keluarTex.colorSpace = THREE.SRGBColorSpace;
+  const keluarSign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.06, 0.24, 0.68),
+    [
+      new THREE.MeshBasicMaterial({ map: keluarTex }),
+      flatMat('#149944', 0.4),
+      flatMat('#149944', 0.4),
+      flatMat('#149944', 0.4),
+      flatMat('#149944', 0.4),
+      flatMat('#149944', 0.4),
+    ],
+  );
+  keluarSign.position.set(mainMinX + 0.19, 2.66, exitDoorZ);
+  scene.add(keluarSign);
 
   // Room 1 <-> Room 2 divider at z = -14:
   // - West side (x: -9..-4.5): warm golden-lit alcove wall + wall-mounted TV facing Room 2
@@ -1117,40 +1330,6 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   alcoveTv.add(alcoveBezel, alcoveScreen);
   scene.add(alcoveTv);
 
-  // Festive office Christmas tree & white planters right outside the toilet access door (matching photo!)
-  const treeGroup = new THREE.Group();
-  treeGroup.position.set(-5.3, 0, -13.25);
-  const treePot = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.2, 0.36, 8), flatMat('#b8443a', 0.8));
-  treePot.position.y = 0.18;
-  const tier1 = new THREE.Mesh(new THREE.ConeGeometry(0.68, 1.0, 8), flatMat('#2e6f40', 0.85));
-  tier1.position.y = 0.82;
-  const tier2 = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.85, 8), flatMat('#367d4a', 0.85));
-  tier2.position.y = 1.42;
-  const tier3 = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.65, 8), flatMat('#3f8d55', 0.85));
-  tier3.position.y = 1.94;
-  const star = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.11, 0),
-    new THREE.MeshStandardMaterial({ color: '#ffe169', emissive: '#ffbf36', emissiveIntensity: 1.4, roughness: 0.3 }),
-  );
-  star.position.y = 2.34;
-  treeGroup.add(treePot, tier1, tier2, tier3, star);
-  for (let i = 0; i < 8; i++) {
-    const ang = i * 0.85;
-    const h = 0.65 + (i % 4) * 0.35;
-    const r = 0.56 - (i % 4) * 0.11;
-    const bulb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.045, 5, 4),
-      new THREE.MeshStandardMaterial({
-        color: i % 2 === 0 ? '#ff6b6b' : '#ffe066',
-        emissive: i % 2 === 0 ? '#e63946' : '#f4b400',
-        emissiveIntensity: 1.1,
-      }),
-    );
-    bulb.position.set(Math.cos(ang) * r, h, Math.sin(ang) * r);
-    treeGroup.add(bulb);
-  }
-  scene.add(treeGroup);
-
   addGlassWall(-4.5, -14, 0.5, -14, wallH, 3);
   addWall(4.3, -14, maxX, -14, wallH, wallWhiteMat);
 
@@ -1172,6 +1351,104 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   const discPedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.32, 0.72, 10), deskLegMat);
   discPedestal.position.set(-1.2, 0.36, -28.8);
   scene.add(discTable, discPedestal);
+
+  // Discovery Room wall-mounted TV on the north back wall (facing +Z into the room)
+  const discTvGroup = new THREE.Group();
+  discTvGroup.position.set(-1.2, 2.05, minZ + 0.16);
+  const discTvBezel = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.24, 0.07), flatMat('#1b2026', 0.45, 0.35));
+  const discTvScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.02, 1.12),
+    new THREE.MeshBasicMaterial({ map: createMonitorTexture('DISCOVERY ROOM', '#52b8ff', 6) }),
+  );
+  discTvScreen.position.z = 0.04;
+  const discTvBar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.07, 0.08), flatMat('#2a3038', 0.5, 0.3));
+  discTvBar.position.set(0, -0.69, 0.01);
+  discTvGroup.add(discTvBezel, discTvScreen, discTvBar);
+  scene.add(discTvGroup);
+
+  // Discovery Room whiteboard on the left wall (x = -4.2, facing +X into the room)
+  const discWbGroup = new THREE.Group();
+  discWbGroup.position.set(-4.06, 1.85, -29.0);
+  discWbGroup.rotation.y = Math.PI / 2;
+  const discWbFrame = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.45, 0.05), flatMat('#3c434d', 0.5, 0.3));
+  const discWbCanvas = document.createElement('canvas');
+  discWbCanvas.width = 512;
+  discWbCanvas.height = 256;
+  const dwctx = discWbCanvas.getContext('2d');
+  if (dwctx) {
+    dwctx.fillStyle = '#f8fafc';
+    dwctx.fillRect(0, 0, 512, 256);
+    dwctx.strokeStyle = '#3b82f6';
+    dwctx.lineWidth = 4;
+    dwctx.strokeRect(36, 40, 128, 72);
+    dwctx.strokeRect(216, 40, 128, 72);
+    dwctx.strokeStyle = '#10b981';
+    dwctx.beginPath();
+    dwctx.moveTo(164, 76);
+    dwctx.lineTo(216, 76);
+    dwctx.moveTo(280, 112);
+    dwctx.lineTo(280, 160);
+    dwctx.stroke();
+    dwctx.strokeStyle = '#ef4444';
+    dwctx.beginPath();
+    dwctx.arc(420, 96, 42, 0, Math.PI * 2);
+    dwctx.stroke();
+    dwctx.fillStyle = '#475569';
+    dwctx.font = '700 22px system-ui, sans-serif';
+    dwctx.fillText('DISCOVERY SPRINT', 42, 168);
+    dwctx.fillStyle = '#94a3b8';
+    dwctx.fillRect(42, 186, 190, 6);
+    dwctx.fillRect(42, 204, 150, 6);
+  }
+  const discWbTex = new THREE.CanvasTexture(discWbCanvas);
+  discWbTex.colorSpace = THREE.SRGBColorSpace;
+  const discWbSurface = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.56, 1.32),
+    new THREE.MeshStandardMaterial({ map: discWbTex, roughness: 0.35 }),
+  );
+  discWbSurface.position.z = 0.028;
+  const discWbTray = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.04, 0.09), flatMat('#8b95a2', 0.45, 0.4));
+  discWbTray.position.set(0, -0.74, 0.055);
+  discWbGroup.add(discWbFrame, discWbSurface, discWbTray);
+  for (const [mx, mc] of [[-0.22, '#2563eb'], [-0.04, '#dc2626'], [0.14, '#16a34a']] as const) {
+    const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.14, 6), flatMat(mc, 0.5));
+    marker.rotation.z = Math.PI / 2;
+    marker.position.set(mx, -0.705, 0.075);
+    discWbGroup.add(marker);
+  }
+  scene.add(discWbGroup);
+
+  // "DISCOVERY ROOM" sign above the front glass door (facing +Z toward Room 1)
+  const discSignCanvas = document.createElement('canvas');
+  discSignCanvas.width = 512;
+  discSignCanvas.height = 128;
+  const dsctx = discSignCanvas.getContext('2d');
+  if (dsctx) {
+    dsctx.fillStyle = '#1f252d';
+    dsctx.fillRect(0, 0, 512, 128);
+    dsctx.fillStyle = '#52b8ff';
+    dsctx.fillRect(0, 114, 512, 14);
+    dsctx.fillStyle = '#f8fafc';
+    dsctx.font = '700 44px system-ui, sans-serif';
+    dsctx.textAlign = 'center';
+    dsctx.textBaseline = 'middle';
+    dsctx.fillText('DISCOVERY ROOM', 256, 58);
+  }
+  const discSignTex = new THREE.CanvasTexture(discSignCanvas);
+  discSignTex.colorSpace = THREE.SRGBColorSpace;
+  const discDoorSign = new THREE.Mesh(
+    new THREE.BoxGeometry(1.65, 0.38, 0.06),
+    [
+      wallDarkMat,
+      wallDarkMat,
+      wallDarkMat,
+      wallDarkMat,
+      new THREE.MeshBasicMaterial({ map: discSignTex }),
+      new THREE.MeshBasicMaterial({ map: discSignTex }),
+    ],
+  );
+  discDoorSign.position.set(-1.6, 2.82, -26.32);
+  scene.add(discDoorSign);
 
   // Lounge area right of Discovery Room
   const coffeeTable = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.42, 1.3), deskWhiteMat);
@@ -1425,22 +1702,18 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   benchSlot.position.set(4.6, 0.89, 19.8);
   scene.add(labIsland, benchSlot);
 
-  // Warm backlit wooden display shelves along the east & south walls of AI & Innovation Lab
-  const labShelfEast = new THREE.Mesh(new THREE.BoxGeometry(0.82, 2.85, 7.2), deskWoodMat);
-  labShelfEast.position.set(8.42, 1.425, 20.1);
-  const labBenchSouth = new THREE.Mesh(new THREE.BoxGeometry(5.6, 2.85, 0.72), deskWoodMat);
+  // Warm backlit wooden display rack on the right (South) wall of AI & Innovation Lab
+  const labBenchSouth = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.85, 0.72), deskWoodMat);
   labBenchSouth.position.set(5.4, 1.425, 23.45);
   const shelfGlowMat = new THREE.MeshBasicMaterial({ color: '#ffe5a8' });
   for (const sy of [0.85, 1.55, 2.25]) {
-    const stripS = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.05, 0.06), shelfGlowMat);
+    const stripS = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.05, 0.06), shelfGlowMat);
     stripS.position.set(5.4, sy, 23.06);
-    const stripE = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 5.8), shelfGlowMat);
-    stripE.position.set(7.98, sy, 20.1);
-    scene.add(stripS, stripE);
+    scene.add(stripS);
   }
   const labWarmLight = new THREE.PointLight('#ffda91', 1.25, 12, 1.5);
   labWarmLight.position.set(6.2, 2.6, 21.8);
-  scene.add(labShelfEast, labBenchSouth, labWarmLight);
+  scene.add(labBenchSouth, labWarmLight);
 
   // Rolling mobile whiteboard stand outside the Innovation Lab glass wall with yellow-black floor tape
   const mobileBoard = new THREE.Group();

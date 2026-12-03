@@ -17,7 +17,7 @@ export const HOUSE_CONFIG = {
    * - Room 3 (South,  z: +6..+24):  Top-left connecting door, 2 vertical desk banks, Innovation Studio, Innovation Lab
    */
   mapBounds: {
-    minX: -17.5,
+    minX: -21.0,
     maxX: 9,
     minZ: -32,
     maxZ: 24,
@@ -40,7 +40,7 @@ export const HOUSE_CONFIG = {
  */
 export const HOUSE_COLLIDERS: readonly HouseBoxCollider[] = [
   // Outer cutout south of the 2 West toilet rooms (Room 2 & Room 3 west wall is at x = -9 for z >= -2.5)
-  { minX: -18, maxX: -9, minZ: -2.5, maxZ: 24 },
+  { minX: -22, maxX: -9, minZ: -2.5, maxZ: 24 },
 
   // West wall of Room 1 & Room 2 at x = -9 separating them from the West Hallway & Toilet Hallway
   // Openings: z: -30.4..-28.4 (to West Room 1), z: -27.2..-24.4 (to Room 1), z: -13.6..-11.6 (turn right into Room 2 right after Access Door!)
@@ -50,10 +50,10 @@ export const HOUSE_COLLIDERS: readonly HouseBoxCollider[] = [
   { minX: -9.22, maxX: -8.78, minZ: -11.6, maxZ: -2.5 },
 
   // Dividing walls for the 3 West glass rooms (z: -32..-11.4, east glass wall straight at x = -13.2) + 2 Toilet rooms (z: -11.4..-2.5)
-  { minX: -17.5, maxX: -9.0, minZ: -27.65, maxZ: -27.35 },
-  { minX: -17.5, maxX: -13.2, minZ: -22.15, maxZ: -21.85 },
-  { minX: -17.5, maxX: -11.2, minZ: -11.55, maxZ: -11.25 },
-  { minX: -17.5, maxX: -11.2, minZ: -7.1, maxZ: -6.8 },
+  { minX: -21.0, maxX: -9.0, minZ: -27.65, maxZ: -27.35 },
+  { minX: -21.0, maxX: -13.2, minZ: -22.15, maxZ: -21.85 },
+  { minX: -21.0, maxX: -11.2, minZ: -11.55, maxZ: -11.25 },
+  { minX: -21.0, maxX: -11.2, minZ: -7.1, maxZ: -6.8 },
 
   // Straight east glass wall of the 3 West rooms at x = -13.2 (in line with the sofa!)
   // West Room 1 doorway: z: -30.5..-28.7
@@ -72,8 +72,8 @@ export const HOUSE_COLLIDERS: readonly HouseBoxCollider[] = [
   { minX: -9, maxX: 0.5, minZ: -14.22, maxZ: -13.78 },
   { minX: 4.3, maxX: 9, minZ: -14.22, maxZ: -13.78 },
 
-  // West Room 3 (Meeting Room): conference table
-  { minX: -16.1, maxX: -14.7, minZ: -18.2, maxZ: -13.6, blocksCamera: false },
+  // West Room 3 (ROOM 4iC Meeting Room): big conference table
+  { minX: -18.2, maxX: -16.2, minZ: -19.2, maxZ: -13.6, blocksCamera: false },
 
   // Room 1: Discovery Room walls (x: -4.2..+1.8, z: -31.8..-26.4, doorway on south wall x: -2.6..-0.6)
   { minX: -4.35, maxX: -4.05, minZ: -31.9, maxZ: -26.3 },
@@ -245,10 +245,10 @@ function buildHouseSeats(): HouseSeat[] {
   add(-12.68, -13.12, Math.PI / 2, 'armchair');
   add(-12.68, -12.28, Math.PI / 2, 'armchair');
 
-  // West Room 3 (Meeting Room behind the sofa glass wall): 6 meeting armchairs around the conference table
-  for (const mz of [-17.4, -15.8, -14.2]) {
-    add(-16.65, mz, Math.PI / 2, 'armchair');
-    add(-14.15, mz, -Math.PI / 2, 'armchair');
+  // West Room 3 (ROOM 4iC Meeting Room behind the sofa glass wall): 8 meeting armchairs around the big conference table
+  for (const mz of [-18.4, -17.0, -15.6, -14.2]) {
+    add(-18.75, mz, Math.PI / 2, 'armchair');
+    add(-15.65, mz, -Math.PI / 2, 'armchair');
   }
 
   return seats;
