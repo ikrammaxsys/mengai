@@ -174,6 +174,7 @@ button:disabled { opacity: .65; cursor: wait; transform: none; }
 .house-canvas-host canvas { display: block; width: 100%; height: 100%; }
 .house-name-labels { position: absolute; z-index: 1; inset: 0; pointer-events: none; overflow: hidden; }
 .house-name-labels .name-label { padding: 3px 8px; border: 1px solid rgba(255,255,255,.78); border-radius: 99px; background: rgba(246,241,232,.94); color: #3d332c; box-shadow: 0 2px 7px rgba(24,18,12,.22); }
+.house-arcade-prompt { position: absolute; left: 0; top: 0; padding: 6px 10px; border: 1px solid rgba(142,242,222,.55); border-radius: 999px; background: rgba(28,46,42,.92); box-shadow: 0 3px 12px rgba(12,28,25,.24); color: #e8fff9; font-size: 10px; font-weight: 800; white-space: nowrap; }
 .house-hud { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
 .house-topbar { position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 10px; pointer-events: auto; }
 .house-badge { display: flex; flex-direction: column; gap: 2px; padding: 8px 13px; border: 1px solid rgba(255,255,255,.24); border-radius: 12px; background: rgba(36,28,22,.82); backdrop-filter: blur(6px); }
@@ -1862,34 +1863,76 @@ body.painting-active #painting-cursor { opacity: .85; }
   .shop-card, .shop-modal button, .shop-modal select { animation: none; transition: none; }
   .coin-float { animation: none; transform: translateX(-50%); }
 }
-.flappy-dialog { box-sizing: border-box; position: fixed; inset: 0; margin: 0; color: #253e35; background: transparent; border: 0; border-radius: 0; padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); width: 100vw; max-width: none; height: 100dvh; max-height: none; overflow: hidden; }
-.flappy-dialog[open] { display: flex; align-items: center; justify-content: center; }
-.arcade-monitor { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(180px, 230px); grid-template-rows: auto minmax(0, 1fr) auto 20px; gap: 10px; box-sizing: border-box; width: min(1280px, 100%); height: 100%; max-height: 920px; padding: 14px 14px 4px; border: 12px solid #303a35; border-bottom-width: 18px; border-radius: 22px; background: #f3f5ee; box-shadow: 0 24px 70px rgba(0,0,0,.45); }
-.arcade-monitor::before { content: ''; position: absolute; bottom: -43px; left: calc(50% - 46px); width: 92px; height: 26px; background: #303a35; }
-.arcade-monitor::after { content: ''; position: absolute; bottom: -49px; left: calc(50% - 110px); width: 220px; height: 10px; border-radius: 8px 8px 3px 3px; background: #414e46; }
-.arcade-monitor-chin { grid-column: 1 / -1; color: #53665a; text-align: center; font-size: 11px; font-weight: 700; }
-.arcade-header { grid-column: 1 / -1; }
-.arcade-header h2 { margin: 0 0 6px; font-size: clamp(17px, 2vw, 23px); }
-.arcade-header p { margin: 4px 0; }
-.arcade-stage { min-width: 0; min-height: 0; overflow: hidden; border: 2px solid #cbd5ca; border-radius: 6px; background: #111e29; }
-.arcade-leaderboard { overflow: auto; min-height: 0; padding: 8px 12px; border-left: 1px solid #d4dcd0; }
-.arcade-leaderboard summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
-.arcade-footer { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.arcade-touch-controls { display: flex; gap: 4px; margin-right: auto; }
-@media (max-width: 640px) {
-  .flappy-dialog { padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left)); }
-  .arcade-monitor { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto 16px; gap: 6px; padding: 8px 8px 2px; border-width: 6px; border-radius: 14px; }
-  .arcade-monitor::before, .arcade-monitor::after { display: none; }
-  .arcade-header p { font-size: 12px; }
-  .arcade-stage { grid-row: 2; }
-  .arcade-footer { grid-row: 3; gap: 4px; }
-  .arcade-leaderboard { grid-row: 4; max-height: 20dvh; padding: 0 8px; border-left: 0; border-top: 1px solid #d4dcd0; }
-  .flappy-dialog .arcade-footer button { padding: 10px; margin: 0; min-height: 44px; }
-}
-.flappy-dialog::backdrop { background: rgba(16,29,25,.68); backdrop-filter: blur(4px); }
-.flappy-dialog canvas { display: block; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
-.flappy-dialog button { cursor: pointer; padding: 10px 18px; margin: 4px; background: #27613b; color: white; border: 2px solid transparent; border-radius: 5px; }
-.flappy-dialog button:focus-visible { outline: 3px solid #172d38; outline-offset: 2px; }
-.flappy-dialog button:hover { background: #194a2a; }
+.flappy-dialog { position: fixed; inset: 0; box-sizing: border-box; width: 100vw; max-width: none; height: 100dvh; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 0; background: transparent; color: #f3fff9; }
+.flappy-dialog[open] { display: block; }
+.flappy-dialog::backdrop { background: transparent; }
+.arcade-shell { position: absolute; inset: 0; overflow: hidden; font-family: 'Trebuchet MS', 'Segoe UI', sans-serif; pointer-events: none; }
+.arcade-shell::before { position: absolute; inset: 0; z-index: 1; background: radial-gradient(ellipse at center, transparent 34%, rgba(5,15,19,.22) 100%); content: ''; pointer-events: none; }
+.arcade-screen-ui { position: absolute; z-index: 2; overflow: hidden; border-radius: 2.5%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.16), inset 0 0 24px rgba(5,18,23,.2), 0 0 18px rgba(111,238,202,.13); pointer-events: auto; }
+.arcade-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: none; }
+.arcade-glass { border: 1px solid rgba(255,255,255,.22); border-radius: 16px; background: rgba(18,45,47,.72); box-shadow: 0 10px 30px rgba(10,35,31,.24); backdrop-filter: blur(14px); }
+.arcade-crt { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: radial-gradient(ellipse at center, transparent 62%, rgba(7,22,25,.25) 100%), repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0, rgba(255,255,255,.025) 1px, transparent 1px, transparent 4px); opacity: .45; }
+.arcade-crt::after { position: absolute; top: -20%; left: -10%; width: 45%; height: 145%; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.07) 52%, transparent 68%); content: ''; transform: rotate(12deg); }
+.arcade-hud { position: absolute; top: 2.5%; left: 2.5%; display: flex; align-items: center; gap: 16px; min-width: 30%; padding: 1.2% 2%; }
+.arcade-score { display: flex; flex-direction: column; min-width: 52px; }
+.arcade-score > span { color: #b7d5cb; font-size: 9px; font-weight: 800; letter-spacing: .16em; }
+.arcade-score > strong { color: #fff; font-size: 30px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.arcade-score-pop { animation: arcade-score-pop .22s ease-out; }
+@keyframes arcade-score-pop { 50% { transform: scale(1.25); color: #ffe28c; } }
+.arcade-stats { display: flex; flex-direction: column; gap: 5px; color: #d3ebe1; font-size: 10px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; }
+.arcade-status { max-width: 150px; color: #b6d2c9; font-size: 10px; }
+.arcade-close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); right: calc(env(safe-area-inset-right, 0px) + 14px); z-index: 3; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid rgba(255,255,255,.28); border-radius: 50%; background: rgba(30,55,51,.82); color: white; box-shadow: 0 8px 24px rgba(10,35,31,.2); font: 400 30px/1 'Trebuchet MS', sans-serif; cursor: pointer; backdrop-filter: blur(12px); transition: transform .16s, background .16s; pointer-events: auto; }
+.arcade-close:hover { transform: rotate(8deg) scale(1.05); background: rgba(54,91,78,.92); }
+.arcade-leaderboard { position: absolute; top: 2.5%; right: 2.5%; z-index: 2; width: 25%; max-height: 55%; overflow: auto; padding: 1.1% 1.5%; color: #effbf5; transition: transform .2s, opacity .2s; }
+.arcade-leaderboard summary { cursor: pointer; list-style: none; color: #d4eee2; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+.arcade-leaderboard summary::-webkit-details-marker { display: none; }
+.arcade-leaderboard summary::after { content: '⌄'; float: right; color: #a9d8c6; }
+.arcade-leaderboard[open] summary { padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,.14); }
+.arcade-board-list { display: flex; flex-direction: column; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; }
+.arcade-entry { display: grid; grid-template-columns: 20px minmax(0,1fr) auto; align-items: center; gap: 7px; min-height: 28px; color: #d7e9df; font-size: 10px; }
+.arcade-entry.is-player { margin: 0 -5px; padding: 0 5px; border-radius: 7px; background: rgba(107,211,167,.18); box-shadow: inset 2px 0 #72e0af; }
+.arcade-rank { color: #a9d2c2; font-weight: 800; }
+.arcade-entry strong { overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.arcade-entry-detail { color: #a8c3b9; font-size: 9px; white-space: nowrap; }
+.arcade-empty { padding: 8px 0; color: #b4cbc1; font-size: 10px; }
+.arcade-state { position: absolute; top: 50%; left: 50%; z-index: 2; display: flex; flex-direction: column; align-items: center; width: min(50%, 370px); padding: 3.5%; text-align: center; transform: translate(-50%,-50%); transition: opacity .2s, transform .2s; }
+.arcade-state.is-hidden { opacity: 0; visibility: hidden; transform: translate(-50%,-46%) scale(.97); pointer-events: none; }
+.arcade-state h2 { margin: 0; color: #fff; font-size: clamp(23px, 4vw, 34px); letter-spacing: -.03em; }
+.arcade-state p { margin: 8px 0 14px; color: #c4ddd2; font-size: 13px; }
+.arcade-badges { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.arcade-badge { padding: 5px 9px; border: 1px solid rgba(255,226,140,.42); border-radius: 99px; background: rgba(255,220,105,.12); color: #ffe49b; font-size: 10px; font-weight: 800; animation: arcade-badge-in .25s ease-out; }
+@keyframes arcade-badge-in { from { opacity: 0; transform: translateY(4px) scale(.92); } to { opacity: 1; transform: none; } }
+.arcade-reward { min-height: 22px; margin-top: 9px; color: #a8f3c9; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.arcade-state-actions { display: flex; gap: 9px; margin-top: 14px; }
+.flappy-dialog button { min-height: 40px; padding: 0 16px; border: 1px solid rgba(255,255,255,.2); border-radius: 12px; color: #f5fff9; font: 700 12px 'Trebuchet MS', 'Segoe UI', sans-serif; cursor: pointer; transition: transform .15s, background .15s, filter .15s; }
+.flappy-dialog button:focus-visible { outline: 2px solid #b2f3d0; outline-offset: 3px; }
+.flappy-dialog button:hover { filter: brightness(1.12); transform: translateY(-1px); }
 .flappy-dialog button:active { transform: translateY(1px); }
 .flappy-dialog button:disabled { opacity: .6; cursor: wait; }
+.arcade-primary { background: rgba(78,174,132,.88); }
+.arcade-secondary { background: rgba(255,255,255,.09); }
+.arcade-hint { position: absolute; bottom: 2%; left: 50%; z-index: 2; padding: 1% 1.5%; color: #d6eae0; font-size: 10px; white-space: nowrap; opacity: .84; transform: translateX(-50%); animation: arcade-hint-fade 1.2s ease-out 5s forwards; }
+@keyframes arcade-hint-fade { to { opacity: 0; } }
+.arcade-shake { animation: arcade-shake .36s ease-out; }
+@keyframes arcade-shake { 15%, 45%, 75% { transform: translateX(-5px); } 30%, 60%, 90% { transform: translateX(5px); } }
+body.arcade-active #hud,
+body.arcade-active #chat-panel,
+body.arcade-active #house-exit-prompt,
+body.arcade-active #house-zone-name,
+body.arcade-active #house-player-count,
+body.arcade-active .house-hud,
+body.arcade-active .house-name-labels { visibility: hidden !important; pointer-events: none !important; }
+@media (max-width: 700px) {
+  .arcade-hud { top: 2%; left: 2%; gap: 7px; min-width: 30%; padding: 1% 1.5%; border-radius: 9px; }
+  .arcade-score > strong { font-size: 24px; }
+  .arcade-stats { font-size: 9px; }
+  .arcade-status { display: none; }
+  .arcade-close { top: calc(env(safe-area-inset-top, 0px) + 8px); right: calc(env(safe-area-inset-right, 0px) + 8px); width: 44px; height: 44px; }
+  .arcade-leaderboard { width: 25%; max-height: 55%; padding: 1% 1.4%; border-radius: 9px; }
+  .arcade-state { padding: 3%; }
+  .arcade-hint { max-width: 95%; font-size: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arcade-score-pop, .arcade-badge, .arcade-hint, .arcade-shake { animation: none; }
+  .arcade-state, .arcade-close { transition: none; }
+}

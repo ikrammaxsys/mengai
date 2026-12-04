@@ -250,12 +250,6 @@ const touchControls = new TouchControls(appRoot, input, {
   },
 });
 let network: Network;
-const arcade = new FlappyBirdUI(message => network?.sendFlappy(message));
-const spaceArcade = new FlappyBirdUI(message => network?.sendFlappy(message), 'space');
-const dinosaurArcade = new FlappyBirdUI(message => network?.sendFlappy(message), 'dino');
-function nearbyArcade(): FlappyBirdUI {
-  return houseView.isNearDinosaurArcade() ? dinosaurArcade : houseView.isNearSpaceArcade() ? spaceArcade : arcade;
-}
 const theater = new Theater(appRoot, {
   start: (mode) => network.startTheater(mode),
   stop: () => network.stopTheater(),
@@ -403,7 +397,38 @@ const arenaView = new ArenaView(arenaOverlay, {
 });
 const houseView = new HouseView(houseOverlay, {
   leave: () => network.leaveHouse(),
+  interactArcade: (game) => arcadeFor(game).open(),
 });
+function createArcade(game: 'flappy' | 'space' | 'dino'): FlappyBirdUI {
+  return new FlappyBirdUI(
+    message => network?.sendFlappy(message),
+    game,
+    {
+      enterCamera: () => {
+        keys.clear();
+        touchControls.releaseMovement();
+        mouseTurnRemaining = 0;
+        houseView.enterArcadeCamera(game);
+      },
+      exitCamera: onComplete => houseView.exitArcadeCamera(onComplete),
+      updateMonitor: canvas => {
+        houseView.setArcadeCanvas(game, canvas);
+        houseView.updateArcadeCanvas(game);
+      },
+      getScreenRect: () => houseView.getArcadeScreenRect(game),
+      playerName: () => nameInput.value.trim(),
+    },
+  );
+}
+const arcade = createArcade('flappy');
+const spaceArcade = createArcade('space');
+const dinosaurArcade = createArcade('dino');
+function arcadeFor(game: 'flappy' | 'space' | 'dino'): FlappyBirdUI {
+  return game === 'space' ? spaceArcade : game === 'dino' ? dinosaurArcade : arcade;
+}
+function nearbyArcade(): FlappyBirdUI {
+  return houseView.isNearDinosaurArcade() ? dinosaurArcade : houseView.isNearSpaceArcade() ? spaceArcade : arcade;
+}
 housePrompt.addEventListener('click', () => {
   if (joined && !houseMode && !arenaMode && !bowlingMode.isActive && isNearHouseDoor()) network.enterHouse();
 });
@@ -3745,6 +3770,13 @@ window.addEventListener('keydown', (event) => {
   }
   if (houseMode) {
     if (event.key === 'Enter' && joined && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+      if (houseView.isNearArcade()) {
+        event.preventDefault();
+        keys.clear();
+        mouseTurnRemaining = 0;
+        nearbyArcade().open();
+        return;
+      }
       event.preventDefault();
       if (chatPanel.classList.contains('hidden')) setChatOpen(true);
       chatInput.focus();

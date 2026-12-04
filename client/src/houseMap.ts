@@ -8,6 +8,10 @@ export interface HouseMapRig {
   setToiletDoorProgress(openProgress: number): void;
   /** Controls Phasmophobia-style flickering office lights during a Ghost Hunt. */
   setHauntLighting(hauntActive: boolean, lightOn: boolean): void;
+  setArcadeCanvas(game: 'flappy' | 'space' | 'dino', canvas: HTMLCanvasElement | null): void;
+  updateArcadeCanvas(game: 'flappy' | 'space' | 'dino'): void;
+  renderArcadeAttract(time: number): void;
+  getArcadeScreen(game: 'flappy' | 'space' | 'dino'): THREE.Mesh | null;
 }
 
 /**
@@ -114,6 +118,13 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
     side: THREE.DoubleSide,
   });
   const handleMat = flatMat('#d9e0e6', 0.25, 0.75);
+  const arcadeScreens = new Map<'flappy' | 'space' | 'dino', {
+    material: THREE.MeshBasicMaterial;
+    texture: THREE.CanvasTexture;
+    defaultCanvas: HTMLCanvasElement;
+    canvas: HTMLCanvasElement;
+    mesh?: THREE.Mesh;
+  }>();
 
   // Main office floor slab (warm wood plank laminate matching real office)
   const mainFloor = new THREE.Mesh(new THREE.BoxGeometry(totalWidth, 0.2, totalDepth), floorWoodMat);
@@ -1591,21 +1602,81 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
     panel.position.set(0, 0.28, 0);
     const spaceMonitor = Math.abs(seatX + 6.05) < 0.01 && Math.abs(seatZ + 5.55) < 0.01;
     const dinosaurMonitor = Math.abs(seatX + 2.95) < 0.01 && Math.abs(seatZ + 10.85) < 0.01;
-    const arcadeMonitor = dinosaurMonitor || spaceMonitor || (Math.abs(seatX + 6.05) < 0.01 && Math.abs(seatZ + 10.85) < 0.01);
+    const flappyMonitor = Math.abs(seatX + 6.05) < 0.01 && Math.abs(seatZ + 10.85) < 0.01;
+    const arcadeGame = flappyMonitor ? 'flappy' : spaceMonitor ? 'space' : dinosaurMonitor ? 'dino' : null;
+    const arcadeMonitor = arcadeGame !== null;
     const arcadeCanvas = document.createElement('canvas');
     arcadeCanvas.width = 512; arcadeCanvas.height = 256;
+    let screenMaterial: THREE.Material;
     if (arcadeMonitor) {
       const context = arcadeCanvas.getContext('2d')!;
-      context.fillStyle = '#27613b'; context.fillRect(0, 0, 512, 256);
-      context.fillStyle = '#ffffff'; context.font = 'bold 48px sans-serif';
-      context.font = `bold ${spaceMonitor || dinosaurMonitor ? 38 : 48}px sans-serif`;
-      context.fillText(dinosaurMonitor ? 'DINO RUNNER' : spaceMonitor ? 'SPACE IMPACT 3' : 'FLAPPY BIRD', 32, 100);
-      context.font = '32px sans-serif'; context.fillText('E · Play Arcade', 32, 170);
+      const gradient = context.createLinearGradient(0, 0, 512, 256);
+      gradient.addColorStop(0, '#173b48'); gradient.addColorStop(1, '#347e73');
+      context.fillStyle = gradient; context.fillRect(0, 0, 512, 256);
+      context.fillStyle = '#fff'; context.textAlign = 'center'; context.font = 'bold 30px sans-serif';
+      context.fillText(dinosaurMonitor ? 'DINO RUNNER' : spaceMonitor ? 'SPACE IMPACT' : 'OFFICE ARCADE', 256, 116);
+      context.fillStyle = '#baf5dc'; context.font = 'bold 18px sans-serif';
+      context.fillText('PRESS ENTER', 256, 166);
+      const texture = new THREE.CanvasTexture(arcadeCanvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const material = new THREE.MeshBasicMaterial({ map: texture });
+      arcadeScreens.set(arcadeGame!, { material, texture, defaultCanvas: arcadeCanvas, canvas: arcadeCanvas });
+      screenMaterial = material;
+      panel.geometry.dispose();
+      panel.geometry = new THREE.BoxGeometry(1.16, 0.74, 0.1);
+      panel.position.y = 0.55;
+      const bezelEdge = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.65, 0.018), flatMat('#3c4650', 0.38, 0.35));
+      bezelEdge.position.set(0, 0.55, 0.055);
+      group.add(bezelEdge);
+
+      const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.035, 0.15), flatMat('#45505b', 0.42, 0.2));
+      keyboard.position.set(0, 0.02, 0.39);
+      const keyboardKeys = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.012, 0.09), flatMat('#aab7bf', 0.55, 0.1));
+      keyboardKeys.position.set(0, 0.044, 0.39);
+      const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.1, 8), flatMat('#e4aa78', 0.55));
+      mug.position.set(0.4, 0.055, 0.38);
+      const mugHandle = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.009, 5, 8), flatMat('#e4aa78', 0.55));
+      mugHandle.position.set(0.45, 0.06, 0.38);
+      const sticky = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.12), flatMat('#e7d86d', 0.86));
+      sticky.position.set(-0.43, 0.008, 0.42);
+      const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.22, 6), deskLegMat);
+      lampStem.position.set(-0.48, 0.12, 0.36);
+      const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.09, 8, 1, true), flatMat('#d5b77a', 0.5));
+      lampShade.position.set(-0.48, 0.26, 0.36);
+      const deskGlow = new THREE.PointLight('#8be8d2', 0.45, 2.6);
+      deskGlow.position.set(0, 0.48, 0.35);
+      const badgeCanvas = document.createElement('canvas');
+      badgeCanvas.width = 256; badgeCanvas.height = 32;
+      const badgeContext = badgeCanvas.getContext('2d')!;
+      badgeContext.fillStyle = '#4d5b66'; badgeContext.fillRect(0, 0, 256, 32);
+      badgeContext.fillStyle = '#d6e5e5'; badgeContext.font = 'bold 19px sans-serif'; badgeContext.textAlign = 'center';
+      badgeContext.fillText('MENGAI ARCADE', 128, 23);
+      const badgeTexture = new THREE.CanvasTexture(badgeCanvas);
+      badgeTexture.colorSpace = THREE.SRGBColorSpace;
+      const badge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.38, 0.035),
+        new THREE.MeshBasicMaterial({ map: badgeTexture }),
+      );
+      badge.position.set(0, 0.205, 0.076);
+      const powerLed = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), new THREE.MeshBasicMaterial({ color: '#7ef4c1' }));
+      powerLed.position.set(0.46, 0.205, 0.078);
+      const innerShadow = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.0, 0.625),
+        new THREE.MeshBasicMaterial({ color: '#071a20', transparent: true, opacity: 0.12, side: THREE.DoubleSide }),
+      );
+      innerShadow.position.set(0, 0.55, 0.082);
+      group.add(keyboard, keyboardKeys, mug, mugHandle, sticky, lampStem, lampShade, deskGlow, badge, powerLed, innerShadow);
+    } else {
+      screenMaterial = monitorScreenMat;
     }
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.51, 0.29), arcadeMonitor
-      ? new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(arcadeCanvas) }) : monitorScreenMat);
-    screen.position.set(0, 0.28, 0.018);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(arcadeMonitor ? 1.0 : 0.51, arcadeMonitor ? 0.625 : 0.29),
+      screenMaterial,
+    );
+    screen.position.set(0, arcadeMonitor ? 0.55 : 0.28, arcadeMonitor ? 0.08 : 0.018);
+    if (arcadeGame) screen.userData.arcadeGame = arcadeGame;
     group.add(standBase, neck, panel, screen);
+    if (arcadeGame) arcadeScreens.get(arcadeGame)!.mesh = screen;
     scene.add(group);
   };
 
@@ -1807,5 +1878,47 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
     ceilingPanelMat.color.set(lightOn ? '#dbeeff' : '#18202c');
   };
 
-  return { setMiddlePartitionProgress, setToiletDoorProgress, setHauntLighting };
+  return {
+    setMiddlePartitionProgress,
+    setToiletDoorProgress,
+    setHauntLighting,
+    setArcadeCanvas(game, canvas) {
+      const screen = arcadeScreens.get(game);
+      if (!screen) return;
+      const source = canvas ?? screen.defaultCanvas;
+      if (screen.canvas === source) return;
+      const texture = new THREE.CanvasTexture(source);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      screen.material.map = texture;
+      screen.material.needsUpdate = true;
+      screen.texture.dispose();
+      screen.texture = texture;
+      screen.canvas = source;
+    },
+    updateArcadeCanvas(game) {
+      const screen = arcadeScreens.get(game);
+      if (screen) screen.texture.needsUpdate = true;
+    },
+    renderArcadeAttract(time) {
+      for (const [game, screen] of arcadeScreens) {
+        if (screen.canvas !== screen.defaultCanvas) continue;
+        const context = screen.defaultCanvas.getContext('2d');
+        if (!context) continue;
+        const gradient = context.createLinearGradient(0, 0, 512, 256);
+        gradient.addColorStop(0, '#173b48'); gradient.addColorStop(1, '#347e73');
+        context.fillStyle = gradient; context.fillRect(0, 0, 512, 256);
+        context.fillStyle = '#fff'; context.textAlign = 'center'; context.font = 'bold 28px sans-serif';
+        context.fillText(game === 'dino' ? 'DINO RUNNER' : game === 'space' ? 'SPACE IMPACT' : 'OFFICE ARCADE', 256, 96);
+        const blink = 0.55 + (Math.sin(time * 0.004) + 1) * 0.22;
+        context.globalAlpha = blink;
+        context.fillStyle = '#baf5dc'; context.font = 'bold 20px sans-serif';
+        context.fillText('PRESS ENTER', 256, 184);
+        context.globalAlpha = 1;
+        screen.texture.needsUpdate = true;
+      }
+    },
+    getArcadeScreen(game) {
+      return arcadeScreens.get(game)?.mesh ?? null;
+    },
+  };
 }

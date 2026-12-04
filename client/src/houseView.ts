@@ -21,8 +21,11 @@ import { animatePlayerCharacter, createPlayerCharacter, type CharacterRig } from
 import { createBodyAccessory, createHeadAccessory } from './accessoryModels';
 import { createContactShadow } from './lighting';
 
+const ARCADE_SCREEN_FILL = 0.72;
+
 export interface HouseViewCallbacks {
   leave(): void;
+  interactArcade?(game: 'flappy' | 'space' | 'dino'): void;
 }
 
 interface HouseAvatar {
@@ -49,6 +52,7 @@ export class HouseView {
   private readonly zoneEl: HTMLElement;
   private readonly countEl: HTMLElement;
   private readonly exitPrompt: HTMLElement;
+  private readonly arcadePrompt: HTMLElement;
   private readonly avatars = new Map<string, HouseAvatar>();
   private readonly mapRig: HouseMapRig;
   private snapshot: HouseSnapshot | null = null;
@@ -70,13 +74,53 @@ export class HouseView {
   private ghostTargetZ = 0;
   private ghostTargetFacing = 0;
   private readonly tempVec = new THREE.Vector3();
+  private arcadeCameraSaved: { position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number; facing: number; armDist: number } | null = null;
+  private arcadeCameraTransition: {
+    fromPosition: THREE.Vector3;
+    fromQuaternion: THREE.Quaternion;
+    fromFov: number;
+    toPosition: THREE.Vector3;
+    toQuaternion: THREE.Quaternion;
+    toFov: number;
+    startedAt: number;
+    entering: boolean;
+    onComplete?: () => void;
+  } | null = null;
+  private arcadeCameraTarget: { position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number } | null = null;
+  private localAvatarHidden = false;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly pointerNdc = new THREE.Vector2();
+  private readonly arcadePointerDown = (event: PointerEvent): void => {
+    if (event.button !== 0 || !this.predictedPlayer) return;
+    const bounds = this.renderer.domElement.getBoundingClientRect();
+    this.pointerNdc.set(
+      ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
+      -((event.clientY - bounds.top) / bounds.height) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+    for (const hit of this.raycaster.intersectObjects(this.scene.children, true)) {
+      const game = hit.object.userData.arcadeGame as 'flappy' | 'space' | 'dino' | undefined;
+      if (game && this.isNearArcadeGame(game)) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.arcadeInteraction?.(game);
+        return;
+      }
+    }
+  };
+  private readonly arcadeInteraction: HouseViewCallbacks['interactArcade'];
 
   constructor(root: HTMLElement, callbacks: HouseViewCallbacks) {
     this.root = root;
+    this.arcadeInteraction = callbacks.interactArcade;
     this.labelsHost = root.querySelector<HTMLElement>('#house-name-labels')!;
     this.zoneEl = root.querySelector<HTMLElement>('#house-zone-name')!;
     this.countEl = root.querySelector<HTMLElement>('#house-player-count')!;
     this.exitPrompt = root.querySelector<HTMLElement>('#house-exit-prompt')!;
+    this.arcadePrompt = document.createElement('div');
+    this.arcadePrompt.className = 'house-arcade-prompt';
+    this.arcadePrompt.style.display = 'none';
+    this.labelsHost.appendChild(this.arcadePrompt);
     root.querySelector<HTMLButtonElement>('#house-leave-button')!.addEventListener('click', () => callbacks.leave());
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -89,12 +133,14 @@ export class HouseView {
 
     this.mapRig = buildHouseMap(this.scene);
     this.ghostRig = this.createGhostRig();
+    this.renderer.domElement.addEventListener('pointerdown', this.arcadePointerDown);
     window.addEventListener('resize', this.onResize);
   }
 
   enter(snapshot: HouseSnapshot, playerId: string): void {
     this.root.classList.remove('hidden');
     this.exitPrompt.classList.add('hidden');
+    this.arcadePrompt.style.display = 'none';
     this.localPlayerId = playerId;
     this.snapshot = null;
     this.predictedPlayer = null;
@@ -108,8 +154,10 @@ export class HouseView {
   }
 
   close(): void {
+    this.finishArcadeCameraImmediately();
     this.root.classList.add('hidden');
     this.exitPrompt.classList.add('hidden');
+    this.arcadePrompt.style.display = 'none';
     this.snapshot = null;
     this.predictedPlayer = null;
     this.cameraInitialized = false;
@@ -283,6 +331,185 @@ export class HouseView {
     return player !== null && Math.hypot(player.x - SPACE_COMPUTER.x, player.z - SPACE_COMPUTER.z) <= SPACE_COMPUTER.radius;
   }
 
+  setArcadeCanvas(game: 'flappy' | 'space' | 'dino', canvas: HTMLCanvasElement | null): void {
+    this.mapRig.setArcadeCanvas(game, canvas);
+  }
+
+  updateArcadeCanvas(game: 'flappy' | 'space' | 'dino'): void {
+    this.mapRig.updateArcadeCanvas(game);
+  }
+
+  getArcadeScreenRect(game: 'flappy' | 'space' | 'dino'): { left: number; top: number; width: number; height: number } | null {
+    const screen = this.mapRig.getArcadeScreen(game);
+    if (!screen) return null;
+    screen.updateWorldMatrix(true, false);
+    screen.geometry.computeBoundingBox();
+    const bounds = screen.geometry.boundingBox;
+    if (!bounds) return null;
+    const size = bounds.getSize(new THREE.Vector3());
+    const left = innerWidth;
+    let minX = left;
+    let maxX = 0;
+    let minY = innerHeight;
+    let maxY = 0;
+    for (const x of [-size.x / 2, size.x / 2]) {
+      for (const y of [-size.y / 2, size.y / 2]) {
+        const point = new THREE.Vector3(x, y, 0).applyMatrix4(screen.matrixWorld).project(this.camera);
+        if (point.z < -1 || point.z > 1) return null;
+        const screenX = (point.x * 0.5 + 0.5) * innerWidth;
+        const screenY = (-point.y * 0.5 + 0.5) * innerHeight;
+        minX = Math.min(minX, screenX);
+        maxX = Math.max(maxX, screenX);
+        minY = Math.min(minY, screenY);
+        maxY = Math.max(maxY, screenY);
+      }
+    }
+    const rect = {
+      left: Math.max(0, minX),
+      top: Math.max(0, minY),
+      width: Math.min(innerWidth, maxX) - Math.max(0, minX),
+      height: Math.min(innerHeight, maxY) - Math.max(0, minY),
+    };
+    return rect.width > 1 && rect.height > 1 ? rect : null;
+  }
+
+  enterArcadeCamera(game: 'flappy' | 'space' | 'dino'): void {
+    if (!this.predictedPlayer || this.arcadeCameraSaved) return;
+    const seat = game === 'space'
+      ? { x: SPACE_COMPUTER.x, z: SPACE_COMPUTER.z, facing: Math.PI / 2 }
+      : game === 'dino'
+        ? { x: DINO_COMPUTER.x, z: DINO_COMPUTER.z, facing: -Math.PI / 2 }
+        : { x: FLAPPY_COMPUTER.x, z: FLAPPY_COMPUTER.z, facing: Math.PI / 2 };
+    const screen = new THREE.Vector3(
+      seat.x + Math.sin(seat.facing) * 0.95,
+      1.36,
+      seat.z + Math.cos(seat.facing) * 0.95,
+    );
+    const distance = 0.78;
+    const targetPosition = new THREE.Vector3(
+      screen.x - Math.sin(seat.facing) * distance,
+      screen.y,
+      screen.z - Math.cos(seat.facing) * distance,
+    );
+    const orientation = this.camera.clone();
+    orientation.position.copy(targetPosition);
+    orientation.up.set(0, 1, 0);
+    orientation.lookAt(screen);
+    const targetHeight = (1.0 / ARCADE_SCREEN_FILL) / Math.max(0.25, this.camera.aspect);
+    const targetFov = THREE.MathUtils.radToDeg(2 * Math.atan(targetHeight / (2 * distance)));
+
+    this.arcadeCameraSaved = {
+      position: this.camera.position.clone(),
+      quaternion: this.camera.quaternion.clone(),
+      fov: this.camera.fov,
+      facing: this.cameraFacing,
+      armDist: this.cameraArmDist,
+    };
+    this.arcadeCameraTarget = {
+      position: targetPosition,
+      quaternion: orientation.quaternion.clone(),
+      fov: targetFov,
+    };
+    this.arcadeCameraTransition = {
+      fromPosition: this.camera.position.clone(),
+      fromQuaternion: this.camera.quaternion.clone(),
+      fromFov: this.camera.fov,
+      toPosition: targetPosition,
+      toQuaternion: orientation.quaternion.clone(),
+      toFov: targetFov,
+      startedAt: performance.now(),
+      entering: true,
+    };
+    this.setLocalAvatarHidden(true);
+  }
+
+  exitArcadeCamera(onComplete?: () => void): void {
+    const saved = this.arcadeCameraSaved;
+    if (!saved) {
+      onComplete?.();
+      return;
+    }
+    this.arcadeCameraTarget = null;
+    this.arcadeCameraTransition = {
+      fromPosition: this.camera.position.clone(),
+      fromQuaternion: this.camera.quaternion.clone(),
+      fromFov: this.camera.fov,
+      toPosition: saved.position.clone(),
+      toQuaternion: saved.quaternion.clone(),
+      toFov: saved.fov,
+      startedAt: performance.now(),
+      entering: false,
+      onComplete,
+    };
+  }
+
+  private isNearArcadeGame(game: 'flappy' | 'space' | 'dino'): boolean {
+    if (game === 'space') return this.isNearSpaceArcade();
+    if (game === 'dino') return this.isNearDinosaurArcade();
+    const player = this.predictedPlayer;
+    return player !== null && Math.hypot(player.x - FLAPPY_COMPUTER.x, player.z - FLAPPY_COMPUTER.z) <= FLAPPY_COMPUTER.radius;
+  }
+
+  private nearbyArcadeGame(): 'flappy' | 'space' | 'dino' | null {
+    if (this.isNearDinosaurArcade()) return 'dino';
+    if (this.isNearSpaceArcade()) return 'space';
+    const player = this.predictedPlayer;
+    return player && Math.hypot(player.x - FLAPPY_COMPUTER.x, player.z - FLAPPY_COMPUTER.z) <= FLAPPY_COMPUTER.radius
+      ? 'flappy'
+      : null;
+  }
+
+  private updateArcadePrompt(): void {
+    const game = this.arcadeCameraSaved ? null : this.nearbyArcadeGame();
+    if (!game) {
+      this.arcadePrompt.style.display = 'none';
+      return;
+    }
+    const seat = game === 'space'
+      ? { x: SPACE_COMPUTER.x, z: SPACE_COMPUTER.z, facing: Math.PI / 2 }
+      : game === 'dino'
+        ? { x: DINO_COMPUTER.x, z: DINO_COMPUTER.z, facing: -Math.PI / 2 }
+        : { x: FLAPPY_COMPUTER.x, z: FLAPPY_COMPUTER.z, facing: Math.PI / 2 };
+    this.tempVec.set(seat.x + Math.sin(seat.facing) * 0.95, 2.08, seat.z + Math.cos(seat.facing) * 0.95);
+    this.tempVec.project(this.camera);
+    if (this.tempVec.z < -1 || this.tempVec.z > 1) {
+      this.arcadePrompt.style.display = 'none';
+      return;
+    }
+    const x = (this.tempVec.x * 0.5 + 0.5) * innerWidth;
+    const y = (-this.tempVec.y * 0.5 + 0.5) * innerHeight;
+    const name = game === 'dino' ? 'Dinosaur Runner' : game === 'space' ? 'Space Impact 3' : 'Flappy Bird';
+    this.arcadePrompt.textContent = `E / Enter · ${name}`;
+    this.arcadePrompt.style.display = 'block';
+    this.arcadePrompt.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
+  }
+
+  private setLocalAvatarHidden(hidden: boolean): void {
+    this.localAvatarHidden = hidden;
+    const avatar = this.avatars.get(this.localPlayerId);
+    if (avatar) {
+      avatar.group.visible = !hidden;
+      avatar.label.style.display = hidden ? 'none' : '';
+    }
+  }
+
+  private finishArcadeCameraImmediately(): void {
+    const saved = this.arcadeCameraSaved;
+    if (!saved) return;
+    const onComplete = this.arcadeCameraTransition?.onComplete;
+    this.camera.position.copy(saved.position);
+    this.camera.quaternion.copy(saved.quaternion);
+    this.camera.fov = saved.fov;
+    this.camera.updateProjectionMatrix();
+    this.cameraFacing = saved.facing;
+    this.cameraArmDist = saved.armDist;
+    this.arcadeCameraSaved = null;
+    this.arcadeCameraTransition = null;
+    this.arcadeCameraTarget = null;
+    this.setLocalAvatarHidden(false);
+    onComplete?.();
+  }
+
   isNearExit(): boolean {
     const pos = this.predictedPlayer;
     if (!pos) return false;
@@ -374,6 +601,39 @@ export class HouseView {
       this.zoneEl.textContent = this.zoneNameAt(focus.x, focus.z);
     }
 
+    const cameraTransition = this.arcadeCameraTransition;
+    if (cameraTransition) {
+      const progress = Math.max(0, Math.min(1, (performance.now() - cameraTransition.startedAt) / 750));
+      const eased = progress * progress * (3 - 2 * progress);
+      this.camera.position.copy(cameraTransition.fromPosition).lerp(cameraTransition.toPosition, eased);
+      this.camera.quaternion.copy(cameraTransition.fromQuaternion).slerp(cameraTransition.toQuaternion, eased);
+      this.camera.fov = THREE.MathUtils.lerp(cameraTransition.fromFov, cameraTransition.toFov, eased);
+      this.camera.updateProjectionMatrix();
+      if (progress >= 1) {
+        this.camera.position.copy(cameraTransition.toPosition);
+        this.camera.quaternion.copy(cameraTransition.toQuaternion);
+        this.camera.fov = cameraTransition.toFov;
+        this.arcadeCameraTransition = null;
+        if (!cameraTransition.entering) {
+          const saved = this.arcadeCameraSaved;
+          if (saved) {
+            this.cameraFacing = saved.facing;
+            this.cameraArmDist = saved.armDist;
+          }
+          this.arcadeCameraSaved = null;
+          this.setLocalAvatarHidden(false);
+          cameraTransition.onComplete?.();
+        }
+      }
+    } else if (this.arcadeCameraTarget) {
+      this.camera.position.copy(this.arcadeCameraTarget.position);
+      this.camera.quaternion.copy(this.arcadeCameraTarget.quaternion);
+      this.camera.fov = this.arcadeCameraTarget.fov;
+      this.camera.updateProjectionMatrix();
+    }
+    this.mapRig.renderArcadeAttract(now);
+    this.updateArcadePrompt();
+
     const targetProgress = this.middlePartitionOpen ? 1 : 0;
     if (this.middlePartitionProgress !== targetProgress) {
       const step = Math.min(1, delta * 3.2);
@@ -446,7 +706,7 @@ export class HouseView {
       this.exitPrompt.innerHTML = `Press <kbd>E</kbd> to ${action} glass door`;
       this.exitPrompt.classList.remove('hidden');
     } else if (this.isNearArcade()) {
-      this.exitPrompt.innerHTML = this.isNearDinosaurArcade() ? 'Press <kbd>E</kbd> to play Dinosaur Runner' : this.isNearSpaceArcade() ? 'Press <kbd>E</kbd> to play Space Impact 3' : 'Press <kbd>E</kbd> to play Flappy Bird';
+      this.exitPrompt.innerHTML = this.isNearDinosaurArcade() ? 'Press <kbd>E</kbd> / <kbd>Enter</kbd> to play Dinosaur Runner' : this.isNearSpaceArcade() ? 'Press <kbd>E</kbd> / <kbd>Enter</kbd> to play Space Impact 3' : 'Press <kbd>E</kbd> / <kbd>Enter</kbd> to play Flappy Bird';
       this.exitPrompt.classList.remove('hidden');
     } else if (nearSeat) {
       this.exitPrompt.innerHTML = 'Press <kbd>E</kbd> to sit';
@@ -492,6 +752,10 @@ export class HouseView {
     const width = innerWidth;
     const height = innerHeight;
     for (const avatar of this.avatars.values()) {
+      if (this.localAvatarHidden && avatar.label.classList.contains('self')) {
+        avatar.label.style.display = 'none';
+        continue;
+      }
       this.tempVec.set(avatar.group.position.x, avatar.group.position.y + 2.15, avatar.group.position.z);
       this.tempVec.project(this.camera);
       const visible = this.tempVec.z >= -1 && this.tempVec.z <= 1;
@@ -607,6 +871,7 @@ export class HouseView {
 
   private createAvatar(player: HousePlayerSnapshot): HouseAvatar {
     const group = new THREE.Group();
+    if (player.playerId === this.localPlayerId && this.localAvatarHidden) group.visible = false;
     const character = createPlayerCharacter(player.color);
     character.hat.visible = false;
     const strawHat = this.createStrawHat();
@@ -619,6 +884,7 @@ export class HouseView {
 
     const label = document.createElement('div');
     label.className = `name-label${player.playerId === this.localPlayerId ? ' self' : ''}`;
+    if (player.playerId === this.localPlayerId && this.localAvatarHidden) label.style.display = 'none';
     label.textContent = player.name;
     this.labelsHost.appendChild(label);
 
@@ -652,6 +918,12 @@ export class HouseView {
 
   private readonly onResize = (): void => {
     this.camera.aspect = innerWidth / innerHeight;
+    const target = this.arcadeCameraTarget;
+    if (target) {
+      const targetHeight = (1.0 / ARCADE_SCREEN_FILL) / Math.max(0.25, this.camera.aspect);
+      target.fov = THREE.MathUtils.radToDeg(2 * Math.atan(targetHeight / (2 * 0.78)));
+      if (this.arcadeCameraTransition?.entering) this.arcadeCameraTransition.toFov = target.fov;
+    }
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(innerWidth, innerHeight);
   };
