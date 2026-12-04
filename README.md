@@ -74,7 +74,7 @@ World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interactio
 
 ## Play
 
-All players share a rounded, bald character with glasses, a moustache, a sleeveless shirt, a belt, and dark trousers. Each new player receives a random shirt color from the server's palette; that color stays consistent across clients, the office, and the wardrobe preview, including a resumed connection. Equipped clothing remains visible over the outfit, and earned crowns retain their existing leaderboard behavior.
+All players use the original rounded character with large eyes, rosy cheeks, a small smile, a colored shirt with matching sleeves and a light collar, and green trousers. The base face has no glasses or facial hair. Each new player receives a random shirt color from the server's palette; that color stays consistent across clients, the office, and the wardrobe preview, including a resumed connection. Equipped clothing remains visible over the outfit, and earned crowns retain their existing leaderboard behavior.
 
 - Open **Rides** at Pondside Shop to browse horses and motorcycles. Open **Garage** from the HUD or press **B** to customise or summon your ride. Press **L** to summon, mount or dismount. See [Transportation](docs/TRANSPORTATION.md) for controls and configuration.
 

@@ -46,7 +46,7 @@ type JukeboxParticle = { object: THREE.Sprite | THREE.Mesh; material: THREE.Spri
 type DanceVisual = { root: THREE.Group; note: THREE.Sprite; moving: boolean; phase: number; speed: number; blend: number };
 type PetVisual = { group: THREE.Group; tail: THREE.Group; legs: THREE.Mesh[]; hopStartedAt: number | null; initialized: boolean };
 
-const AVATAR_VISUAL_SCALE = 0.9;
+const AVATAR_VISUAL_SCALE = 1;
 
 export class GameScene {
   private transportCatalog = new Map<string, TransportSpec>();

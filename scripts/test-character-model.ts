@@ -9,6 +9,10 @@ for (const [index, rig] of characters.entries()) {
   assert.equal(rig.bodyMaterial.color.getHexString(), ['ff7043', '35a36b'][index], 'Shirt must use the assigned player color');
   const bounds = new THREE.Box3().setFromObject(rig.root);
   assert.ok(bounds.min.y >= -0.01 && bounds.max.y < 2.1, 'Character must fit the existing ground and headwear height');
+  assert.ok(rig.body.geometry instanceof THREE.CapsuleGeometry, 'Original avatar must retain its capsule shirt');
+  assert.equal(rig.body.position.y, 0.83, 'Original shirt height must be preserved');
+  assert.equal(rig.head.scale.y, 1, 'Original avatar must retain its round head');
+  assert.ok(rig.arms.every((arm) => arm.children.some((part) => part instanceof THREE.Mesh && part.material === rig.bodyMaterial)), 'Original avatar must retain sleeves matching the shirt');
   const vest = createBodyAccessory('fishing-vest');
   assert.ok(vest);
   rig.root.add(vest);

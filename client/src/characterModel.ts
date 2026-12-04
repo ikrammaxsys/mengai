@@ -12,15 +12,7 @@ export interface CharacterRig {
   walkBlend: number;
 }
 
-const bodyGeometry = new THREE.LatheGeometry([
-  new THREE.Vector2(0, 0.49),
-  new THREE.Vector2(0.31, 0.49),
-  new THREE.Vector2(0.37, 0.62),
-  new THREE.Vector2(0.39, 0.83),
-  new THREE.Vector2(0.37, 1.02),
-  new THREE.Vector2(0.29, 1.18),
-  new THREE.Vector2(0, 1.18),
-], 24);
+const bodyGeometry = new THREE.CapsuleGeometry(0.39, 0.62, 6, 12);
 const headGeometry = new THREE.SphereGeometry(0.325, 20, 16);
 const skinGeometry = new THREE.SphereGeometry(1, 12, 10);
 const limbGeometry = new THREE.CapsuleGeometry(0.105, 0.32, 4, 10);
@@ -39,109 +31,61 @@ const hatGeometry = new THREE.LatheGeometry([
 function addEye(root: THREE.Group, x: number): void {
   const white = new THREE.Mesh(skinGeometry, standardMaterial('#fff9ec', { roughness: 0.38 }));
   white.position.set(x, 1.57, 0.307);
-  white.scale.set(0.065, 0.035, 0.025);
+  white.scale.set(0.064, 0.081, 0.033);
   root.add(white);
 
   const iris = new THREE.Mesh(skinGeometry, standardMaterial('#415e53', { roughness: 0.32 }));
   iris.position.set(x + 0.008, 1.568, 0.335);
-  iris.scale.set(0.027, 0.029, 0.016);
+  iris.scale.set(0.036, 0.048, 0.02);
   root.add(iris);
 
   const pupil = new THREE.Mesh(skinGeometry, standardMaterial('#172c2b', { roughness: 0.23 }));
   pupil.position.set(x + 0.01, 1.568, 0.35);
-  pupil.scale.set(0.013, 0.021, 0.009);
+  pupil.scale.set(0.019, 0.031, 0.012);
   root.add(pupil);
 
   const highlight = new THREE.Mesh(skinGeometry, new THREE.MeshBasicMaterial({ color: '#ffffff' }));
   highlight.position.set(x - 0.008, 1.592, 0.362);
-  highlight.scale.set(0.008, 0.009, 0.005);
+  highlight.scale.set(0.012, 0.016, 0.008);
   root.add(highlight);
-}
-
-function addStroke(root: THREE.Group, points: THREE.Vector3[], radius: number, material: THREE.Material, closed = false): void {
-  const curve = new THREE.CatmullRomCurve3(points, closed);
-  root.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, radius, 6, closed), material));
 }
 
 export function createPlayerCharacter(color: string): CharacterRig {
   const root = new THREE.Group();
-  const bodyMaterial = standardMaterial(color, { roughness: 0.9 });
-  const skinMaterial = standardMaterial('#dca965', { roughness: 0.86 });
-  const darkMaterial = standardMaterial('#292a28', { roughness: 0.9 });
-  const frameMaterial = standardMaterial('#b5bbc0', { roughness: 0.4, metalness: 0.55 });
+  const bodyMaterial = standardMaterial(color, { roughness: 0.78 });
   const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+  body.position.y = 0.83;
   body.castShadow = true;
   body.receiveShadow = true;
   root.add(body);
 
-  const chest = new THREE.Mesh(skinGeometry, skinMaterial);
-  chest.position.set(0, 1.22, 0.015);
-  chest.scale.set(0.25, 0.18, 0.25);
-  root.add(chest);
-  for (const side of [-1, 1]) {
-    const strap = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.12, 4, 10), bodyMaterial);
-    strap.position.set(side * 0.225, 1.17, 0.025);
-    strap.scale.z = 4;
-    root.add(strap);
-  }
-  addStroke(root, [
-    new THREE.Vector3(-0.19, 1.27, 0.19),
-    new THREE.Vector3(0, 1.12, 0.3),
-    new THREE.Vector3(0.19, 1.27, 0.19),
-  ], 0.018, bodyMaterial);
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.31, 0.045, 8, 24),
+    standardMaterial('#f1d49a', { roughness: 0.72 }),
+  );
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 1.13;
+  root.add(collar);
 
-  const hips = new THREE.Mesh(skinGeometry, darkMaterial);
-  hips.position.y = 0.45;
-  hips.scale.set(0.345, 0.23, 0.325);
-  root.add(hips);
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.347, 0.335, 0.075, 24), standardMaterial('#171815'));
-  belt.position.y = 0.55;
-  root.add(belt);
-  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.075, 0.025), frameMaterial);
-  buckle.position.set(0, 0.55, 0.35);
-  root.add(buckle);
-  const beltInset = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.04, 0.028), darkMaterial);
-  beltInset.position.set(0, 0.55, 0.365);
-  root.add(beltInset);
-
-  const head = new THREE.Mesh(headGeometry, skinMaterial);
-  head.position.set(0, 1.55, 0.035);
+  const head = new THREE.Mesh(headGeometry, standardMaterial('#efc7a2', { roughness: 0.84 }));
+  head.position.set(0, 1.52, 0.035);
   head.castShadow = true;
   root.add(head);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(skinGeometry, skinMaterial);
+    const ear = new THREE.Mesh(skinGeometry, standardMaterial('#e6ad89', { roughness: 0.88 }));
     ear.position.set(side * 0.315, 1.53, 0.02);
     ear.scale.set(0.075, 0.105, 0.055);
     root.add(ear);
     addEye(root, side * 0.105);
 
-    const x = side * 0.108;
-    addStroke(root, [
-      new THREE.Vector3(x - 0.079, 1.608, 0.363),
-      new THREE.Vector3(x + 0.079, 1.608, 0.363),
-      new THREE.Vector3(x + 0.068, 1.527, 0.37),
-      new THREE.Vector3(x - 0.068, 1.527, 0.37),
-    ], 0.011, frameMaterial, true);
-    addStroke(root, [
-      new THREE.Vector3(side * 0.18, 1.59, 0.36),
-      new THREE.Vector3(side * 0.285, 1.59, 0.22),
-      new THREE.Vector3(side * 0.32, 1.57, 0.04),
-    ], 0.009, frameMaterial);
-    const brow = new THREE.Mesh(skinGeometry, darkMaterial);
-    brow.position.set(x, 1.68, 0.325);
-    brow.scale.set(0.075, 0.018, 0.018);
-    brow.rotation.z = side * -0.12;
-    root.add(brow);
-    const moustache = new THREE.Mesh(skinGeometry, darkMaterial);
-    moustache.position.set(side * 0.043, 1.445, 0.35);
-    moustache.scale.set(0.06, 0.027, 0.024);
-    moustache.rotation.z = side * 0.23;
-    root.add(moustache);
+    const cheek = new THREE.Mesh(skinGeometry, standardMaterial('#e69f8e', { roughness: 0.9 }));
+    cheek.position.set(side * 0.19, 1.44, 0.284);
+    cheek.scale.set(0.055, 0.027, 0.012);
+    root.add(cheek);
   }
-  addStroke(root, [new THREE.Vector3(-0.027, 1.59, 0.37), new THREE.Vector3(0, 1.6, 0.383), new THREE.Vector3(0.027, 1.59, 0.37)], 0.01, frameMaterial);
 
-  const nose = new THREE.Mesh(skinGeometry, skinMaterial);
+  const nose = new THREE.Mesh(skinGeometry, standardMaterial('#e8b795', { roughness: 0.8 }));
   nose.position.set(0, 1.48, 0.343);
   nose.scale.set(0.055, 0.04, 0.035);
   root.add(nose);
@@ -162,11 +106,12 @@ export function createPlayerCharacter(color: string): CharacterRig {
   hat.castShadow = true;
   root.add(hat);
 
+  const skinMaterial = standardMaterial('#efc7a2', { roughness: 0.86 });
   const arms: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.37, 1.08, 0.015);
-    const upperArm = new THREE.Mesh(limbGeometry, skinMaterial);
+    const upperArm = new THREE.Mesh(limbGeometry, bodyMaterial);
     upperArm.position.y = -0.19;
     upperArm.castShadow = true;
     pivot.add(upperArm);
@@ -189,12 +134,12 @@ export function createPlayerCharacter(color: string): CharacterRig {
   for (const side of [-1, 1]) {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.18, 0.47, 0);
-    const leg = new THREE.Mesh(limbGeometry, darkMaterial);
+    const leg = new THREE.Mesh(limbGeometry, standardMaterial('#4e695e', { roughness: 0.88 }));
     leg.position.y = -0.18;
     leg.castShadow = true;
     pivot.add(leg);
 
-    const foot = new THREE.Mesh(footGeometry, standardMaterial('#171916', { roughness: 0.88 }));
+    const foot = new THREE.Mesh(footGeometry, standardMaterial('#dfb18e', { roughness: 0.88 }));
     foot.position.set(0, -0.37, 0.055);
     foot.scale.set(0.86, 0.53, 1.25);
     pivot.add(foot);
