@@ -153,6 +153,7 @@ button:disabled { opacity: .65; cursor: wait; transform: none; }
 .arena-boss-health > strong { color: #fff0d4; font: 800 15px 'Trebuchet MS', 'Segoe UI', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
 .arena-boss-health > span { color: #f5e9d1; font-size: 9px; }
 .arena-boss-health .arena-health-track { height: 14px; border-color: rgba(255,241,220,.72); }
+.arena-timer { position: absolute; top: 84px; left: 50%; min-width: 88px; padding: 6px 12px; border: 1px solid rgba(255,255,255,.55); border-radius: 9px; background: rgba(34,51,43,.86); box-shadow: 0 3px 12px rgba(23,36,29,.2); color: #fff0d4; font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 800; text-align: center; text-shadow: 0 1px 3px rgba(24,30,23,.6); transform: translateX(-50%); }
 .arena-stone-count { position: absolute; top: 22px; right: 22px; padding: 9px 12px; border: 1px solid rgba(255,255,255,.6); border-radius: 10px; background: rgba(34,51,43,.84); color: #f3eddb; font-size: 11px; font-weight: 800; }
 .arena-pile-count { margin-left: 8px; color: #bbc9bb; font-size: 9px; font-weight: 600; }
 .arena-controls { position: absolute; bottom: 18px; left: 50%; margin: 0; padding: 8px 12px; border-radius: 9px; background: rgba(34,51,43,.78); color: #e9efdf; font-size: 10px; transform: translateX(-50%); white-space: nowrap; }
@@ -1254,6 +1255,7 @@ body { min-height: 100dvh; }
   .arena-party-health { top: calc(env(safe-area-inset-top, 0px) + 8px); left: calc(env(safe-area-inset-left, 0px) + 8px); width: min(230px, 40vw); max-height: 36dvh; }
   .arena-boss-health { top: calc(env(safe-area-inset-top, 0px) + 8px); width: min(320px, 44vw); }
   .arena-boss-health > strong { font-size: 12px; }
+  .arena-timer { top: calc(env(safe-area-inset-top, 0px) + 60px); padding: 5px 10px; font-size: 11px; }
   .arena-stone-count { top: calc(env(safe-area-inset-top, 0px) + 8px); right: calc(env(safe-area-inset-right, 0px) + 8px); padding: 6px 9px; font-size: 11px; }
   .arena-controls { display: none; }
 }

@@ -40,6 +40,8 @@ export class ArenaView {
   private readonly bossHp: HTMLElement;
   private readonly bossHpLabel: HTMLElement;
   private readonly bossName: HTMLElement;
+  private readonly fightTimer: HTMLElement;
+  private readonly victoryTime: HTMLElement;
   private readonly stonesHeld: HTMLElement;
   private readonly pileCount: HTMLElement;
   private readonly exitPrompt: HTMLElement;
@@ -67,6 +69,7 @@ export class ArenaView {
   private qualityLevel: 'low' | 'medium' | 'high' = 'medium';
   private snapshots: ArenaSnapshot[] = [];
   private snapshot: ArenaSnapshot | null = null;
+  private fightEndedAt: number | null = null;
   private predictedPlayer: { x: number; z: number; facing: number } | null = null;
   private callbacks: ArenaViewCallbacks;
   private deathStartedAt: number | null = null;
@@ -82,6 +85,8 @@ export class ArenaView {
     this.bossHp = root.querySelector<HTMLElement>('#arena-boss-hp')!;
     this.bossHpLabel = root.querySelector<HTMLElement>('#arena-boss-hp-label')!;
     this.bossName = root.querySelector<HTMLElement>('#arena-boss-name')!;
+    this.fightTimer = root.querySelector<HTMLElement>('#arena-timer')!;
+    this.victoryTime = root.querySelector<HTMLElement>('#arena-victory-time')!;
     this.stonesHeld = root.querySelector<HTMLElement>('#arena-stones-held')!;
     this.pileCount = root.querySelector<HTMLElement>('#arena-pile-count')!;
     this.exitPrompt = root.querySelector<HTMLElement>('#arena-exit-prompt')!;
@@ -124,6 +129,7 @@ export class ArenaView {
     this.snapshots = [];
     this.snapshot = null;
     this.predictedPlayer = null;
+    this.fightEndedAt = null;
     this.localPlayerId = playerId;
     this.receive(snapshot);
   }
@@ -134,6 +140,7 @@ export class ArenaView {
     this.snapshots = [];
     this.snapshot = null;
     this.predictedPlayer = null;
+    this.fightEndedAt = null;
     for (const avatar of this.playerAvatars.values()) this.scene.remove(avatar.group);
     this.playerAvatars.clear();
     this.partyHealthRows.clear();
@@ -153,10 +160,14 @@ export class ArenaView {
   }
 
   receive(snapshot: ArenaSnapshot): void {
-    if (this.snapshot?.instanceId !== snapshot.instanceId) {
+    const previous = this.snapshot;
+    const newFight = !previous || previous.instanceId !== snapshot.instanceId || previous.startedAt !== snapshot.startedAt;
+    if (newFight) {
       this.snapshots = [];
       this.predictedPlayer = null;
     }
+    if (newFight) this.fightEndedAt = snapshot.state === 'active' ? null : snapshot.serverTime;
+    else if (snapshot.state !== 'active') this.fightEndedAt ??= snapshot.serverTime;
     const serverPlayer = snapshot.players.find((player) => player.playerId === this.localPlayerId);
     if (serverPlayer) {
       if (!this.predictedPlayer) this.predictedPlayer = { x: serverPlayer.x, z: serverPlayer.z, facing: serverPlayer.facing };
@@ -235,6 +246,13 @@ export class ArenaView {
 
   render(serverNow: number, deltaSeconds: number): void {
     if (!this.snapshot) return;
+    const elapsedSeconds = Math.floor(Math.max(
+      0,
+      (this.fightEndedAt ?? serverNow) - this.snapshot.startedAt,
+    ) / 1000);
+    const fightTime = `${String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:${String(elapsedSeconds % 60).padStart(2, '0')}`;
+    this.fightTimer.textContent = `Time ${fightTime}`;
+    this.victoryTime.textContent = `Fight time: ${fightTime}`;
     const viewTime = serverNow - 120;
     const monsterPose = this.interpolateMonster(viewTime);
     const localParticipant = this.snapshot.players.find((entry) => entry.playerId === this.localPlayerId);
