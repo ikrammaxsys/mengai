@@ -1,4 +1,8 @@
 import 'dotenv/config';
+import { config as loadEnvironment } from 'dotenv';
+import { PersistenceClient, remoteGame, RemotePaintingStore } from './database/remote.js';
+import { Readable } from 'node:stream';
+import { CookingArcade } from './cookingArcade.js';
 import { createDinosaur, stepDinosaur, DINO_COMPUTER, type DinosaurState } from '../../shared/dinosaur.js';
 import { createSpaceState, stepSpace, SPACE_COMPUTER, type SpaceState } from '../../shared/spaceImpact.js';
 import { createFlappyState, stepFlappy, FLAPPY_COMPUTER, type FlappyState } from '../../shared/flappyBird.js';
@@ -36,8 +40,15 @@ import { initializeFileLogging } from './logger.js';
 import { isPlayerEmoji } from '../../shared/emojiReactions.js';
 import { SHOP_SLOTS } from '../../shared/shop.js';
 import { changeTransport, stepTransport } from './transport.js';
+import { canSendSnapshot } from './snapshotDelivery.js';
 
 const TRANSPORT_ACTIONS = new Set(['transport_summon', 'transport_mount', 'transport_dismount', 'transport_recall']);
+if (!process.env.GAME_DATA_FILE && process.env.PERSISTENCE_MODE !== 'json') loadEnvironment({ path: process.env.PERSISTENCE_ENV_FILE || '.env.persistence.local', quiet: true });
+const persistenceMode = process.env.PERSISTENCE_MODE || (process.env.GAME_DATA_FILE ? 'json' : 'api');
+if (!['api', 'json'].includes(persistenceMode)) throw new Error('PERSISTENCE_MODE must be api or json.');
+if (persistenceMode === 'api' && !process.env.PERSISTENCE_API_URL) throw new Error('PERSISTENCE_API_URL is required. JSON storage must be selected explicitly for development.');
+const persistenceApi = persistenceMode === 'api'
+  ? new PersistenceClient(process.env.PERSISTENCE_API_URL!, process.env.PERSISTENCE_API_TOKEN || '') : null;
 const RIDING_MESSAGES = new Set(['chat', 'speaking', 'player_emoji']);
 
 await initializeFileLogging();
@@ -154,8 +165,12 @@ const bowlingParties = new Map<string, BowlingParty>();
 const playerBowlingParties = new Map<string, string>();
 const dragonCatchCooldowns = new Map<string, number>();
 const inventoryStore: InventoryStore = new InMemoryInventoryStore();
-const persistentData: PersistentGameDataStore = new JsonGameDataStore();
-const paintingStore = new JsonPaintingStore();
+const persistentData: PersistentGameDataStore = persistenceApi ? remoteGame(persistenceApi) : new JsonGameDataStore();
+const cookingArcade = new CookingArcade<WebSocket>(persistentData, send,
+  socket => socket.readyState === WebSocket.OPEN,
+  (socket, player) => send(socket, { type: 'shop_state', shop: player.shop, items: inventoryStore.list(player.id), config: SHOP_CONFIG, fishPrices: Object.fromEntries(FISH_CONFIG.species.map(species => [species.id, SHOP_CONFIG.baseValues[species.id] ?? 0])) }));
+setInterval(() => cookingArcade.tick(), 150).unref();
+const paintingStore = persistenceApi ? new RemotePaintingStore(persistenceApi) : new JsonPaintingStore();
 const memberships = new Map<WebSocket, { roomId: string; playerId: string }>();
 const aliveSockets = new WeakSet<WebSocket>();
 const missedHeartbeats = new WeakMap<WebSocket, number>();
@@ -214,16 +229,20 @@ function authorizedPaintingPlayer(request: import('node:http').IncomingMessage, 
   return room && player?.disconnectedAt === null ? { room, player } : null;
 }
 
-function listPlayerPaintings(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, requestUrl: URL): void {
+async function listPlayerPaintings(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, requestUrl: URL): Promise<void> {
   const authorized = authorizedPaintingPlayer(request, requestUrl);
   if (!authorized) {
     jsonResponse(response, 403, { error: 'Join the game room before viewing saved paintings.' });
     return;
   }
-  jsonResponse(response, 200, { items: paintingStore.list(authorized.room.id, authorized.player.name) });
+  try {
+    if (persistenceApi) await paintingStore.load();
+    jsonResponse(response, 200, { items: paintingStore.list(authorized.room.id, authorized.player.name) });
+  } catch { jsonResponse(response, 503, { error: 'Saved paintings are temporarily unavailable.' }); }
 }
 
 async function uploadPainting(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, requestUrl: URL): Promise<void> {
+  if (persistenceApi && !persistenceApi.available) { request.resume(); jsonResponse(response, 503, { error: 'Saving is temporarily unavailable.' }); return; }
   const authorized = authorizedPaintingPlayer(request, requestUrl);
   if (!authorized) {
     request.resume();
@@ -304,8 +323,10 @@ async function uploadPainting(request: import('node:http').IncomingMessage, resp
   }
 }
 
-function servePaintingImage(response: import('node:http').ServerResponse, paintingId: string): void {
-  const imageData = paintingStore.getImageData(paintingId);
+async function servePaintingImage(response: import('node:http').ServerResponse, paintingId: string): Promise<void> {
+  let imageData: string | null;
+  try { imageData = await paintingStore.getImageData(paintingId); }
+  catch { jsonResponse(response, 503, { error: 'Painting storage is unavailable.' }); return; }
   if (!imageData) {
     response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
     response.end('Painting not found');
@@ -423,6 +444,7 @@ interface JukeboxSongMapEntry {
 }
 
 async function readJukeboxSongMap(): Promise<JukeboxSongMapEntry[]> {
+  if (persistenceApi) return (await persistenceApi.json<{ tracks: JukeboxSongMapEntry[] }>('/v1/music/catalog')).tracks;
   try {
     const parsed = JSON.parse(await readFile(JUKEBOX_SONG_MAP_FILE, 'utf8')) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -439,7 +461,8 @@ async function readJukeboxSongMap(): Promise<JukeboxSongMapEntry[]> {
 
 let jukeboxSongMapWrite: Promise<void> = Promise.resolve();
 
-function recordJukeboxSong(videoId: string, title: string): Promise<void> {
+function recordJukeboxSong(videoId: string, title: string, durationSeconds?: number): Promise<void> {
+  if (persistenceApi) return uploadDownloadedMusic(videoId, title, durationSeconds);
   jukeboxSongMapWrite = jukeboxSongMapWrite.catch(() => undefined).then(async () => {
     const entries = await readJukeboxSongMap();
     const next = [...entries.filter((entry) => entry.id !== videoId), { id: videoId, title }];
@@ -463,6 +486,10 @@ function libraryFileName(libraryId: string): string | null {
 }
 
 async function jukeboxLibraryTrack(libraryId: string): Promise<{ id: string; title: string; durationSeconds: number; filePath: string } | null> {
+  if (persistenceApi && libraryId.startsWith('yt_')) {
+    const track = (await persistenceApi.tracks()).find(item => item.id === libraryId.slice(3));
+    return track ? { ...track, id: libraryId, filePath: '' } : null;
+  }
   const fileName = libraryFileName(libraryId);
   if (!fileName) return null;
   const filePath = join(JUKEBOX_LIBRARY_DIR, fileName);
@@ -479,6 +506,12 @@ async function jukeboxLibraryTrack(libraryId: string): Promise<{ id: string; tit
 
 async function serveJukeboxLibrary(response: import('node:http').ServerResponse): Promise<void> {
   try {
+    if (persistenceApi) {
+      const remote = await persistenceApi.tracks();
+      const files = await readdir(JUKEBOX_LIBRARY_DIR, { withFileTypes: true }).catch(() => []);
+      const local = await Promise.all(files.filter(file => file.isFile() && extname(file.name).toLowerCase() === '.mp3').map(file => jukeboxLibraryTrack(Buffer.from(file.name).toString('base64url'))));
+      jsonResponse(response, 200, { tracks: [...remote.map(track => ({ ...track, id: `yt_${track.id}` })), ...local.filter(track => track !== null).map(({ id, title, durationSeconds }) => ({ id, title, durationSeconds }))] }); return;
+    }
     const entries = await readdir(JUKEBOX_LIBRARY_DIR, { withFileTypes: true });
     const tracks = await Promise.all(entries
       .filter((entry) => entry.isFile() && extname(entry.name).toLowerCase() === '.mp3')
@@ -512,6 +545,7 @@ async function serveJukeboxSongMap(response: import('node:http').ServerResponse)
 }
 
 async function streamJukeboxLibraryAudio(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, libraryId: string): Promise<void> {
+  if (persistenceApi && libraryId.startsWith('yt_')) { await proxyMusic(request, response, libraryId.slice(3)); return; }
   const track = await jukeboxLibraryTrack(libraryId);
   if (!track) {
     jsonResponse(response, 404, { error: 'That music file is not available.' });
@@ -521,7 +555,27 @@ async function streamJukeboxLibraryAudio(request: import('node:http').IncomingMe
 }
 
 async function streamJukeboxAudio(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, videoId: string): Promise<void> {
+  if (persistenceApi) { await proxyMusic(request, response, videoId); return; }
   await streamAudioFile(request, response, jukeboxFile(videoId));
+}
+
+async function uploadDownloadedMusic(videoId: string, title: string, durationSeconds?: number): Promise<void> {
+  if (!persistenceApi) return;
+  const bytes = await readFile(jukeboxFile(videoId));
+  const duration = durationSeconds || youtubeVideoCache.get(videoId)?.result.durationSeconds || Math.min(360, Math.max(1, Math.round(bytes.length * 8 / 128000)));
+  await persistenceApi.request(`/v1/music/files/${videoId}?title=${encodeURIComponent(title)}&duration=${duration}`, { method: 'PUT', body: new Uint8Array(bytes) });
+}
+
+async function proxyMusic(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, id: string): Promise<void> {
+  if (!persistenceApi || !/^[A-Za-z0-9_-]{11}$/.test(id)) { jsonResponse(response, 404, { error: 'Music not found.' }); return; }
+  try {
+    const result = await persistenceApi.request(`/v1/music/files/${id}`, { headers: request.headers.range ? { Range: request.headers.range } : {} });
+    const headers: Record<string, string> = {};
+    for (const name of ['content-type', 'content-length', 'content-range', 'accept-ranges']) { const value = result.headers.get(name); if (value) headers[name] = value; }
+    response.writeHead(result.status, headers);
+    if (result.body) { const stream = Readable.fromWeb(result.body as import('node:stream/web').ReadableStream); stream.on('error', () => response.destroy()); response.on('close', () => stream.destroy()); stream.pipe(response); }
+    else response.end();
+  } catch { jsonResponse(response, 503, { error: 'Music storage is unavailable.' }); }
 }
 
 async function streamAudioFile(request: import('node:http').IncomingMessage, response: import('node:http').ServerResponse, filePath: string): Promise<void> {
@@ -666,7 +720,7 @@ function beginJukeboxDownload(track: JukeboxTrack): void {
   if (jukeboxDownloads.has(track.videoId)) return;
   const job = ensureJukeboxAudio(track.videoId)
     .then(async () => {
-      await recordJukeboxSong(track.videoId, track.title);
+      await recordJukeboxSong(track.videoId, track.title, track.durationSeconds);
       for (const room of rooms.all()) {
         let changed = false;
         if (room.jukebox.current?.videoId === track.videoId && room.jukebox.current.status === 'downloading') {
@@ -939,10 +993,11 @@ function send(socket: WebSocket, message: object): void {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
 }
 
-function broadcast(room: Room, message: object, except?: WebSocket): void {
+function broadcast(room: Room, message: object, except?: WebSocket, replaceable = false): void {
   const payload = JSON.stringify(message);
   for (const player of room.players.values()) {
-    if (player.socket !== except && player.socket.readyState === WebSocket.OPEN) player.socket.send(payload);
+    if (player.socket !== except && player.socket.readyState === WebSocket.OPEN
+      && (!replaceable || canSendSnapshot(player.socket.bufferedAmount))) player.socket.send(payload);
   }
 }
 
@@ -1576,13 +1631,16 @@ async function recordCatch(room: Room, player: Player, now: number): Promise<voi
   const isJunk = species.id === 'kasut-lama';
   const entry: CatchEntry = { id: randomUUID(), playerId: player.id, playerName: player.name, species: species.id, weightKg, rarity: species.rarity, timestamp: now, ...(isJunk ? { kind: 'junk' as const } : {}) };
   const inventoryItem: CatchRecord = { catchId: entry.id, species: entry.species, rarity: entry.rarity, weightKg: entry.weightKg, caughtAt: now, ...(isJunk ? { kind: 'junk' as const } : {}) };
-  inventoryStore.add(player.id, inventoryItem);
   try {
     if (isJunk) await persistentData.recordJunk(room.id, player.name, inventoryItem);
     else await persistentData.recordCatch(room.id, player.name, entry, inventoryItem);
   } catch (error) {
     console.error('[game-data] Failed to persist catch:', error);
+    send(player.socket, { type: 'notice', message: 'Your catch could not be saved. Please wait for saving to reconnect.' });
+    clearFishing(player); return;
   }
+  inventoryStore.add(player.id, inventoryItem);
+  if (rooms.getPlayer(room.id, player.id) !== player || player.disconnectedAt !== null) return;
   if (isJunk) {
     const messages = [
       'You caught an old shoe… someone’s having a bad day.',
@@ -1680,7 +1738,7 @@ wss.on('connection', (socket) => {
   (socket as WebSocket & { _socket?: NetSocket })._socket?.setNoDelay(true);
   aliveSockets.add(socket);
   socket.on('pong', () => aliveSockets.add(socket));
-  socket.on('message', async (raw) => {
+  const handleMessage = async (raw: import('ws').RawData) => {
     let message: Record<string, unknown>;
     try {
       const parsed: unknown = JSON.parse(raw.toString());
@@ -1699,6 +1757,7 @@ wss.on('connection', (socket) => {
 
     const membership = memberships.get(socket);
     if (message.type === 'join') {
+      if (persistenceApi && !persistenceApi.available) { send(socket, { type: 'error', message: 'Saved progress is temporarily unavailable. Please reconnect shortly.' }); return; }
       if (membership) {
         send(socket, { type: 'error', message: 'You have already joined a room.' });
         return;
@@ -1756,6 +1815,11 @@ wss.on('connection', (socket) => {
     const player = rooms.getPlayer(membershipForAction.roomId, membershipForAction.playerId);
     const room = rooms.getRoom(membershipForAction.roomId);
     if (!player || !room) return;
+
+    if (persistenceApi && !persistenceApi.available && typeof message.type === 'string'
+      && /^(fish_cast|reel_start|reel_end|reel_input|sell_|buy_|equip|favourite_|shop_pin|transport_customize|campfire_cook|inventory_release|cooking:|flappy:|space:|dino:|bowlingThrow|arenaStoneAction|jukebox:enqueue)/.test(message.type)) {
+      send(socket, { type: 'notice', message: 'Saving is temporarily unavailable. Movement and chat are still available.' }); return;
+    }
 
     if (message.type === 'transport_input') {
       if (!player.transport?.mounted || typeof message.forward !== 'number' || typeof message.turn !== 'number'
@@ -2447,6 +2511,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'houseLeave') {
+      cookingArcade.cancel(socket);
       flappyRuns.delete(socket);
       if (!player.inHouse) return;
       if (message.fromDoor === true && !player.hasHouseAccessCard) {
@@ -2457,7 +2522,10 @@ wss.on('connection', (socket) => {
       return;
     }
 
+    if (message.type === 'cooking:start') flappyRuns.delete(socket);
+    if (cookingArcade.handle(socket, room.id, player, message)) return;
     if (typeof message.type === 'string' && /^(flappy|space|dino):/.test(message.type)) {
+      cookingArcade.cancel(socket);
       const game = message.type.startsWith('dino:') ? 'dino' : message.type.startsWith('space:') ? 'space' : 'flappy';
       const field = game === 'dino' ? 'dinoBest' : game === 'space' ? 'spaceBest' : 'flappyBest';
       const computer = game === 'dino' ? DINO_COMPUTER : game === 'space' ? SPACE_COMPUTER : FLAPPY_COMPUTER;
@@ -3109,6 +3177,12 @@ wss.on('connection', (socket) => {
     if (message.type === 'player_emoji' && isPlayerEmoji(message.emoji)) {
       broadcast(room, { type: 'player_emoji', playerId: player.id, emoji: message.emoji });
     }
+  };
+  socket.on('message', raw => {
+    void handleMessage(raw).catch(error => {
+      console.error('[ws] Action could not be completed:', error instanceof Error ? error.message : 'Unknown failure');
+      send(socket, { type: 'notice', message: 'This action could not be completed. Please try again when saving reconnects.' });
+    });
   });
 
   socket.on('error', (error) => {
@@ -3117,6 +3191,7 @@ wss.on('connection', (socket) => {
   });
 
   socket.on('close', (code, reason) => {
+    cookingArcade.cancel(socket);
     const membership = memberships.get(socket);
     const closeReason = reason.toString('utf8').trim();
     console.log(`[ws] closed code=${code} reason=${closeReason || 'none'}${membership ? ` room=${membership.roomId} player=${membership.playerId}` : ''}`);
@@ -3327,7 +3402,7 @@ setInterval(() => {
         broadcast(room, { type: 'stone_respawn', stoneId: stone.id, position: { x: stone.x, z: stone.z } });
       }
     }
-    if ((changed || room.players.size) && room.players.size) broadcast(room, { type: 'state', players: rooms.snapshot(room, false, false), serverTime: now });
+    if ((changed || room.players.size) && room.players.size) broadcast(room, { type: 'state', players: rooms.snapshot(room, false, false), serverTime: now }, undefined, true);
   }
 }, 50);
 
@@ -3423,6 +3498,7 @@ setInterval(() => {
 }, 1000);
 
 await Promise.all([persistentData.load(), paintingStore.load()]);
+console.log(`[game-data] Using ${persistenceApi ? 'PostgreSQL persistence API' : 'JSON storage'}`);
 await mkdir(JUKEBOX_CACHE_DIR, { recursive: true });
 await rm(THEATER_DIR, { recursive: true, force: true });
 await mkdir(THEATER_DIR, { recursive: true });

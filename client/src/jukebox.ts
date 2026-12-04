@@ -434,7 +434,7 @@ export class Jukebox {
       tab.setAttribute('aria-selected', String(active));
       pane.classList.toggle('hidden', !active);
     }
-    if (selected === 'library' && !this.libraryLoaded) void this.loadLibrary();
+    if (selected === 'library') void this.loadLibrary();
   }
 
   private async loadLibrary(): Promise<void> {

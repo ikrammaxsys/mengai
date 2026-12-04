@@ -18,10 +18,11 @@ export interface PlayerFishData {
   shop: ShopPlayerData;
 }
 
+export type ArcadeRecordField = 'flappyBest' | 'spaceBest' | 'dinoBest' | 'cookingBest';
 export interface PersistentGameDataStore {
-  flappyBoard(game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): import('../../shared/flappyBird.js').FlappyEntry[];
-  flappyBest(room: string, name: string, game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): number;
-  recordFlappy(room: string, name: string, score: number, game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): Promise<{ best: number; coins: number }>;
+  flappyBoard(game?: ArcadeRecordField): import('../../shared/flappyBird.js').FlappyEntry[];
+  flappyBest(room: string, name: string, game?: ArcadeRecordField): number;
+  recordFlappy(room: string, name: string, score: number, game?: ArcadeRecordField): Promise<{ best: number; coins: number }>;
   load(): Promise<void>;
   hydrateRoom(room: Room): void;
   playerFish(roomId: string, playerName: string): PlayerFishData;
@@ -50,6 +51,7 @@ interface StoredPlayer {
   flappyBest?: number;
   spaceBest?: number;
   dinoBest?: number;
+  cookingBest?: number;
   inventory: CatchRecord[];
   crocodilesSlain?: number;
   bowlingBestScore?: number;
@@ -71,7 +73,7 @@ interface StoredRoom {
   campfireCooking: CampfireCooking | null;
 }
 
-interface StoredGameData {
+export interface StoredGameData {
   version: 1;
   shopRevision?: string;
   rooms: Record<string, StoredRoom>;
@@ -91,19 +93,24 @@ interface StoredShopData {
 
 export const DEFAULT_GAME_DATA_FILE = fileURLToPath(new URL('../data/pond-data.json', import.meta.url));
 
+export interface GameDataBackend {
+  load(): Promise<StoredGameData>;
+  save(data: StoredGameData): Promise<void>;
+}
+
 export class JsonGameDataStore implements PersistentGameDataStore {
-  flappyBoard(game: 'flappyBest' | 'spaceBest' | 'dinoBest' = 'flappyBest'): import('../../shared/flappyBird.js').FlappyEntry[] {
+  flappyBoard(game: ArcadeRecordField = 'flappyBest'): import('../../shared/flappyBird.js').FlappyEntry[] {
     return Object.entries(this.data.rooms).flatMap(([room, data]) => Object.entries(data.players)
       .filter(([, player]) => (player[game] ?? 0) > 0)
       .map(([name, player]) => ({ room, name, score: player[game]! })))
       .sort((a, b) => b.score - a.score || a.room.localeCompare(b.room) || a.name.localeCompare(b.name));
   }
 
-  flappyBest(room: string, name: string, game: 'flappyBest' | 'spaceBest' | 'dinoBest' = 'flappyBest'): number {
+  flappyBest(room: string, name: string, game: ArcadeRecordField = 'flappyBest'): number {
     return this.data.rooms[room]?.players[normalizePlayerName(name)]?.[game] ?? 0;
   }
 
-  recordFlappy(room: string, name: string, score: number, game: 'flappyBest' | 'spaceBest' | 'dinoBest' = 'flappyBest'): Promise<{ best: number; coins: number }> {
+  recordFlappy(room: string, name: string, score: number, game: ArcadeRecordField = 'flappyBest'): Promise<{ best: number; coins: number }> {
     return this.updateEconomy(room, name, draft => {
       const previous = draft[game] ?? 0;
       if (!Number.isSafeInteger(score) || score <= previous) return { best: previous, coins: 0 };
@@ -111,7 +118,7 @@ export class JsonGameDataStore implements PersistentGameDataStore {
       draft[game] = score;
       draft.shop = normalizeShopData(draft.shop);
       draft.shop.coins = (draft.shop.coins ?? 0) + coins;
-      recordTransaction(draft.shop as ShopPlayerData, 'minigame-reward', game === 'dinoBest' ? 'dinosaur-runner' : game === 'spaceBest' ? 'space-impact-3' : 'flappy-bird', 1, coins);
+      recordTransaction(draft.shop as ShopPlayerData, 'minigame-reward', game === 'cookingBest' ? 'underwater-diner' : game === 'dinoBest' ? 'dinosaur-runner' : game === 'spaceBest' ? 'space-impact-3' : 'flappy-bird', 1, coins);
       return { best: score, coins };
     });
   }
@@ -120,12 +127,13 @@ export class JsonGameDataStore implements PersistentGameDataStore {
   private committedShop?: StoredShopSnapshot;
   readonly shopFilePath: string;
 
-  constructor(private readonly filePath = process.env.GAME_DATA_FILE || DEFAULT_GAME_DATA_FILE) {
+  constructor(private readonly filePath = process.env.GAME_DATA_FILE || DEFAULT_GAME_DATA_FILE, private readonly backend?: GameDataBackend) {
     const { dir, base, name, ext } = parse(filePath);
     this.shopFilePath = join(dir, base === 'pond-data.json' ? 'shop-data.json' : `${name}.shop${ext || '.json'}`);
   }
 
   async load(): Promise<void> {
+    if (this.backend) { this.replaceData(await this.backend.load()); return; }
     let raw: string;
     try {
       raw = await readFile(this.filePath, 'utf8');
@@ -159,6 +167,10 @@ export class JsonGameDataStore implements PersistentGameDataStore {
     }
     if (revision === undefined && hasEmbeddedShop) await this.writeData(this.data);
   }
+
+  exportData(): StoredGameData { return structuredClone(this.data); }
+
+  replaceData(data: StoredGameData): void { this.data = structuredClone(data); }
 
   hydrateRoom(room: Room): void {
     const stored = this.data.rooms[room.id];
@@ -525,6 +537,7 @@ export class JsonGameDataStore implements PersistentGameDataStore {
       player.flappyBest = draft.flappyBest;
       player.spaceBest = draft.spaceBest;
       player.dinoBest = draft.dinoBest;
+      player.cookingBest = draft.cookingBest;
       if (draft.crocodilesSlain !== player.crocodilesSlain) player.crocodilesSlain = draft.crocodilesSlain;
       if (removed.size) {
         for (let i = player.inventory.length - 1; i >= 0; i--) {
@@ -540,6 +553,7 @@ export class JsonGameDataStore implements PersistentGameDataStore {
   }
 
   private async writeData(data: StoredGameData): Promise<void> {
+    if (this.backend) { await this.backend.save(structuredClone(data)); return; }
     const shopRooms: [string, StoredShopRooms[string]][] = [];
     const rooms = Object.fromEntries(Object.entries(data.rooms).map(([roomId, room]) => {
       const shops: [string, Partial<ShopPlayerData>][] = [];

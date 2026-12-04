@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { FLAPPY_COMPUTER } from '../../shared/flappyBird';
 import { SPACE_COMPUTER } from '../../shared/spaceImpact';
 import { DINO_COMPUTER } from '../../shared/dinosaur';
+import { COOKING_COMPUTER } from '../../shared/cooking';
 import {
   findNearestHouseSeat,
   getHouseSeat,
@@ -272,7 +273,11 @@ export class HouseView {
 
   isNearArcade(): boolean {
     const player = this.predictedPlayer;
-    return this.isNearDinosaurArcade() || this.isNearSpaceArcade() || (player !== null && Math.hypot(player.x - FLAPPY_COMPUTER.x, player.z - FLAPPY_COMPUTER.z) <= FLAPPY_COMPUTER.radius);
+    return this.isNearCookingArcade() || this.isNearDinosaurArcade() || this.isNearSpaceArcade() || (player !== null && Math.hypot(player.x - FLAPPY_COMPUTER.x, player.z - FLAPPY_COMPUTER.z) <= FLAPPY_COMPUTER.radius);
+  }
+  isNearCookingArcade(): boolean {
+    const player = this.predictedPlayer;
+    return player !== null && Math.hypot(player.x - COOKING_COMPUTER.x, player.z - COOKING_COMPUTER.z) <= COOKING_COMPUTER.radius;
   }
   isNearDinosaurArcade(): boolean {
     const player = this.predictedPlayer;
@@ -446,7 +451,7 @@ export class HouseView {
       this.exitPrompt.innerHTML = `Press <kbd>E</kbd> to ${action} glass door`;
       this.exitPrompt.classList.remove('hidden');
     } else if (this.isNearArcade()) {
-      this.exitPrompt.innerHTML = this.isNearDinosaurArcade() ? 'Press <kbd>E</kbd> to play Dinosaur Runner' : this.isNearSpaceArcade() ? 'Press <kbd>E</kbd> to play Space Impact 3' : 'Press <kbd>E</kbd> to play Flappy Bird';
+      this.exitPrompt.innerHTML = this.isNearCookingArcade() ? 'Press <kbd>E</kbd> to play Underwater Diner' : this.isNearDinosaurArcade() ? 'Press <kbd>E</kbd> to play Dinosaur Runner' : this.isNearSpaceArcade() ? 'Press <kbd>E</kbd> to play Space Impact 3' : 'Press <kbd>E</kbd> to play Flappy Bird';
       this.exitPrompt.classList.remove('hidden');
     } else if (nearSeat) {
       this.exitPrompt.innerHTML = 'Press <kbd>E</kbd> to sit';

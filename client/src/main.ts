@@ -12,6 +12,7 @@ import { Minimap } from './minimap';
 import { ArenaView } from './arenaView';
 import { HouseView } from './houseView';
 import { FlappyBirdUI } from './flappyBirdUI';
+import { CookingUI } from './cookingUI';
 import { BowlingNet } from './bowlingNet';
 import { BowlingMode } from './bowlingMode';
 import { Photobooth, PHOTOBOOTH_CONFIG } from './photobooth';
@@ -253,8 +254,9 @@ let network: Network;
 const arcade = new FlappyBirdUI(message => network?.sendFlappy(message));
 const spaceArcade = new FlappyBirdUI(message => network?.sendFlappy(message), 'space');
 const dinosaurArcade = new FlappyBirdUI(message => network?.sendFlappy(message), 'dino');
-function nearbyArcade(): FlappyBirdUI {
-  return houseView.isNearDinosaurArcade() ? dinosaurArcade : houseView.isNearSpaceArcade() ? spaceArcade : arcade;
+const cookingGame = new CookingUI(message => network?.sendCooking(message));
+function nearbyArcade(): FlappyBirdUI | CookingUI {
+  return houseView.isNearCookingArcade() ? cookingGame : houseView.isNearDinosaurArcade() ? dinosaurArcade : houseView.isNearSpaceArcade() ? spaceArcade : arcade;
 }
 const theater = new Theater(appRoot, {
   start: (mode) => network.startTheater(mode),
@@ -774,6 +776,7 @@ function enterHouseMap(snapshot: HouseSnapshot): void {
 }
 
 function exitHouseMap(position?: { x: number; z: number; facing: number }, caughtByGhost = false): void {
+  if (cookingGame.isOpen) cookingGame.close();
   houseMode = false;
   jukebox.close();
   houseJukeboxPrompt.classList.add('hidden');
@@ -2948,6 +2951,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       if (arcade.isOpen) arcade.close();
       if (spaceArcade.isOpen) spaceArcade.close();
       if (dinosaurArcade.isOpen) dinosaurArcade.close();
+      if (cookingGame.isOpen) cookingGame.close();
       reconnecting = false;
       window.clearTimeout(reconnectTimer);
       observeServerTime(message.serverTime);
@@ -3287,6 +3291,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     },
     bowlingReward: (reward) => bowlingMode.showReward(reward),
     disconnected: (details) => {
+      if (cookingGame.isOpen) cookingGame.close();
       shopRequest = null;
       paintingController.exitPainting();
       if (reconnecting) {
@@ -4011,7 +4016,7 @@ function animate(now: number): void {
   }
   if (joined && !arenaMode && !houseMode && !inBowling) scene.stepCorrection(delta);
   if (joined && houseMode && !reelGame) {
-    const arcadeOpen = arcade.isOpen || spaceArcade.isOpen || dinosaurArcade.isOpen;
+    const arcadeOpen = arcade.isOpen || spaceArcade.isOpen || dinosaurArcade.isOpen || cookingGame.isOpen;
     if (arcadeOpen) mouseTurnRemaining = 0;
     const forward = jukebox.isOpen || arcadeOpen ? 0 : input.forward;
     const stickTurn = jukebox.isOpen || arcadeOpen ? 0 : input.turn;

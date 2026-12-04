@@ -33,11 +33,12 @@ import { createBodyAccessory, createHeadAccessory } from './accessoryModels';
 import { createTransportModel } from './transportModels';
 import type { TransportSpec, TransportState } from '../../shared/transport';
 import { TransportAudio } from './transportAudio';
+import { RemoteRecovery } from './remoteRecovery';
 
 type CastRender = FishCast & { phase: 'casting' | 'floating' | 'reeling'; reelSeconds: number };
 type RemoteSample = { time: number; x: number; z: number; facing: number; moving: boolean };
 type TransportVisual = { state: TransportState; spec: TransportSpec; model: ReturnType<typeof createTransportModel>; spawnedAt: number };
-type Avatar = { group: THREE.Group; character: CharacterRig; label: HTMLDivElement; renderedLabelMarkup: string; rod: THREE.Group; rodTipMarker: THREE.Object3D; rodBlankMesh: THREE.Mesh; rodReelMesh: THREE.Mesh; rodWrapMesh: THREE.Mesh; rodGuideMesh: THREE.Mesh; rodSparkle: THREE.Sprite; line: THREE.Line; bobber: THREE.Mesh; splash: THREE.Mesh[]; cast: CastRender | null; fishing: FishingState; reelActive: boolean; lineTaut: boolean; dragonBite: boolean; ferrisSeatIndex: number | null; ferrisSlot: number | null; ferrisRideStartedAt: number | null; ferrisExitQueued: boolean; samples: RemoteSample[]; targetX: number; targetZ: number; targetFacing: number; local: boolean; color: string; inPhotobooth: boolean; inUnderrun: boolean; blendOffsetX: number; blendOffsetZ: number; blendOffsetFacing: number; blendStartedAt: number; holdingFish: HeldFish | null; heldModel: THREE.Group | null; holdingPainting: SavedPainting | null; heldPaintingModel: THREE.Group | null; paintingProps: THREE.Group | null; bodyParts: THREE.Object3D[]; hat: THREE.Group; hatMainMesh: THREE.Mesh; hatBandMesh: THREE.Mesh; crown: THREE.Group; crocodileRobe: THREE.Group; speaking: boolean; crocodilesSlain: number; seatedSeatId: string | null; hasPet: boolean; equipped: Record<string, string | null>; chairSeated: boolean; chairModel: THREE.Group | null; umbrellaModel: THREE.Group | null; umbrellaTopMesh: THREE.Mesh; umbrellaBottomMesh: THREE.Mesh };
+type Avatar = { group: THREE.Group; character: CharacterRig; label: HTMLDivElement; renderedLabelMarkup: string; rod: THREE.Group; rodTipMarker: THREE.Object3D; rodBlankMesh: THREE.Mesh; rodReelMesh: THREE.Mesh; rodWrapMesh: THREE.Mesh; rodGuideMesh: THREE.Mesh; rodSparkle: THREE.Sprite; line: THREE.Line; bobber: THREE.Mesh; splash: THREE.Mesh[]; cast: CastRender | null; fishing: FishingState; reelActive: boolean; lineTaut: boolean; dragonBite: boolean; ferrisSeatIndex: number | null; ferrisSlot: number | null; ferrisRideStartedAt: number | null; ferrisExitQueued: boolean; samples: RemoteSample[]; targetX: number; targetZ: number; targetFacing: number; local: boolean; color: string; inPhotobooth: boolean; inUnderrun: boolean; holdingFish: HeldFish | null; heldModel: THREE.Group | null; holdingPainting: SavedPainting | null; heldPaintingModel: THREE.Group | null; paintingProps: THREE.Group | null; bodyParts: THREE.Object3D[]; hat: THREE.Group; hatMainMesh: THREE.Mesh; hatBandMesh: THREE.Mesh; crown: THREE.Group; crocodileRobe: THREE.Group; speaking: boolean; crocodilesSlain: number; seatedSeatId: string | null; hasPet: boolean; equipped: Record<string, string | null>; chairSeated: boolean; chairModel: THREE.Group | null; umbrellaModel: THREE.Group | null; umbrellaTopMesh: THREE.Mesh; umbrellaBottomMesh: THREE.Mesh };
 type ChatBubble = { element: HTMLDivElement; expiresAt: number; fadeMs?: number };
 type EmojiPopup = { element: HTMLDivElement; expiresAt: number };
 type StoneVisual = { group: THREE.Group; state: StoneSnapshot['state']; x: number; z: number; color: string; carriedBy: string | null; flight: StoneFlight | null; respawnAt: number | null; splashStartedAt: number | null; splash: THREE.Mesh };
@@ -112,6 +113,7 @@ export class GameScene {
   readonly camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 150);
   readonly renderer: THREE.WebGLRenderer;
   private readonly avatars = new Map<string, Avatar>();
+  private readonly remoteRecovery = new WeakMap<Avatar, RemoteRecovery>();
   private readonly pets = new Map<string, PetVisual>();
   private readonly avatarDance = new Map<string, DanceVisual>();
   private readonly crocodileSlainCounts = new Map<string, number>();
@@ -1608,7 +1610,7 @@ export class GameScene {
       group, label, renderedLabelMarkup: '', rod, rodTipMarker: rodModel.tipMarker, rodBlankMesh: rodModel.blankMesh, rodReelMesh: rodModel.reelMesh, rodWrapMesh: rodModel.wrapMesh, rodGuideMesh: rodModel.guideMesh, rodSparkle: rodModel.sparkle,
       line, bobber, splash, cast: null, fishing: player.fishing, reelActive: player.fishing === 'fighting', lineTaut: player.fishing === 'fighting', dragonBite: false,
       ferrisSeatIndex: player.ferrisSeatIndex ?? null, ferrisSlot: player.ferrisSlot ?? null, ferrisRideStartedAt: player.ferrisRideStartedAt ?? null, ferrisExitQueued: player.ferrisExitQueued ?? false,
-      samples: [], targetX: player.x, targetZ: player.z, targetFacing: player.facing, local, color: player.color, inPhotobooth: player.inPhotobooth ?? false, inUnderrun: false, blendOffsetX: 0, blendOffsetZ: 0, blendOffsetFacing: 0, blendStartedAt: 0,
+      samples: [], targetX: player.x, targetZ: player.z, targetFacing: player.facing, local, color: player.color, inPhotobooth: player.inPhotobooth ?? false, inUnderrun: false,
       holdingFish: null, heldModel: null, holdingPainting: null, heldPaintingModel: null, paintingProps, bodyParts: [character.root, hat, crown, crocodileRobe, danceNote], hat, hatMainMesh: hatModel.mainMesh, hatBandMesh: hatModel.bandMesh, crown, crocodileRobe, character, speaking: false, crocodilesSlain, seatedSeatId: null, hasPet: player.hasPet,
       equipped: player.equipped ?? {}, chairSeated: player.chairSeated ?? false, chairModel: null, umbrellaModel: umbrella.root, umbrellaTopMesh: umbrella.topMesh, umbrellaBottomMesh: umbrella.bottomMesh,
     };
@@ -2655,23 +2657,15 @@ export class GameScene {
     const last = samples[samples.length - 1];
     const underrun = renderTime > last.time + FISH_CONFIG.sync.maxExtrapolationMs;
     if (underrun && !avatar.inUnderrun) this.interpolationUnderruns += 1;
-    if (!underrun && avatar.inUnderrun) {
-      avatar.blendOffsetX = avatar.group.position.x - x;
-      avatar.blendOffsetZ = avatar.group.position.z - z;
-      avatar.blendOffsetFacing = this.angleDelta(facing, avatar.group.rotation.y);
-      avatar.blendStartedAt = performance.now();
-    }
     avatar.inUnderrun = underrun;
-    if (!underrun && avatar.blendStartedAt) {
-      const progress = Math.min(1, (performance.now() - avatar.blendStartedAt) / 120);
-      const remaining = 1 - progress;
-      x += avatar.blendOffsetX * remaining;
-      z += avatar.blendOffsetZ * remaining;
-      facing += avatar.blendOffsetFacing * remaining;
-      if (progress >= 1) avatar.blendStartedAt = 0;
+    let recovery = this.remoteRecovery.get(avatar);
+    if (!recovery) {
+      recovery = new RemoteRecovery();
+      this.remoteRecovery.set(avatar, recovery);
     }
-    avatar.group.position.set(x, 0, z);
-    avatar.group.rotation.y = facing;
+    const pose = recovery.update({ x, z, facing }, last.time, renderTime > last.time, performance.now());
+    avatar.group.position.set(pose.x, 0, pose.z);
+    avatar.group.rotation.y = pose.facing;
     while (samples.length > 2 && samples[1].time < renderTime) samples.shift();
   }
 

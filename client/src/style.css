@@ -1893,3 +1893,43 @@ body.painting-active #painting-cursor { opacity: .85; }
 .flappy-dialog button:hover { background: #194a2a; }
 .flappy-dialog button:active { transform: translateY(1px); }
 .flappy-dialog button:disabled { opacity: .6; cursor: wait; }
+.diner-scene { display: grid; grid-template-rows: auto minmax(112px, 1fr) auto minmax(120px, 1fr) auto; gap: 8px; padding: 12px; overflow: auto; background: #b9dfe0; color: #173f46; }
+.diner-scoreboard { display: flex; justify-content: space-between; gap: 8px; font-size: clamp(15px, 2vw, 20px); }
+.diner-customers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; border-bottom: 7px solid #c27858; }
+.flappy-dialog .diner-customer { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-width: 0; margin: 0; padding: 4px; background: #e8f2e8; color: #173f46; border: 2px solid #648e8b; border-radius: 28px 28px 4px 4px; }
+.flappy-dialog .diner-customer:hover:not(:disabled) { background: #d2e9df; border-color: #173f46; }
+.flappy-dialog .diner-customer:disabled { opacity: .75; cursor: default; }
+.diner-creature { width: 48px; height: 48px; display: block; flex-shrink: 0; }
+.diner-order { display: flex; min-height: 25px; justify-content: center; gap: 3px; }
+.diner-order-food { width: 24px; height: 27px; }
+.diner-customer-label { font-size: 11px; font-weight: 700; }
+.diner-customer progress { width: 85%; height: 8px; accent-color: #2a6f65; }
+.diner-customer[data-urgent="true"] progress { accent-color: #a03c24; }
+.diner-tray { display: flex; align-items: center; justify-content: space-around; flex-wrap: wrap; gap: 6px; padding: 6px 10px; border: 2px solid #719a93; border-radius: 10px; background: #f7f4e6; }
+.diner-tray > span { font-size: 12px; font-weight: 700; }
+.diner-tray-item { display: flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700; }
+.diner-tray-item .diner-food { width: 28px; height: 32px; }
+.diner-stations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.flappy-dialog .diner-station { margin: 0; padding: 8px 4px; min-width: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; color: #173f46; background: #f7f4e6; border: 2px solid #648e8b; border-bottom: 6px solid #436c6c; border-radius: 10px; }
+.flappy-dialog .diner-station:hover:not(:disabled) { background: #e0eee3; }
+.flappy-dialog .diner-station:disabled { cursor: default; opacity: .8; }
+.diner-station .diner-food { width: 36px; height: 40px; flex-shrink: 0; }
+.diner-station span { font-size: 11px; font-weight: 700; }
+.diner-station progress { width: 80%; height: 9px; accent-color: #2a6f65; }
+.diner-station[data-status="ready"] { border-color: #286753; }
+.diner-station[data-status="burnt"] { background: #f5d7c8; border-color: #a03c24; }
+.diner-station[data-status="burnt"] .diner-food { filter: grayscale(1) brightness(.45); }
+.diner-instructions { font-size: 11px; margin: 0; }
+.diner-message { flex: 1 1 260px; margin: 0; font-size: 12px; }
+.flappy-dialog .diner-customer, .flappy-dialog .diner-station { height: 100%; min-height: 0; box-sizing: border-box; }
+.diner-customer > div:first-child { flex-shrink: 0; }
+@media (max-width: 640px) {
+  .diner-scene { padding: 7px; gap: 6px; grid-template-rows: auto minmax(112px, 1fr) auto minmax(120px, 1fr) auto; }
+  .diner-customers, .diner-stations { gap: 5px; }
+  .diner-customer-label, .diner-station span { font-size: 10px; }
+  .diner-tray { gap: 4px; padding: 4px; }
+  .diner-tray > span { width: 100%; text-align: center; }
+  .diner-tray-item { font-size: 10px; }
+  .diner-message { flex-basis: 100%; font-size: 11px; }
+  .diner-instructions { font-size: 10px; }
+}

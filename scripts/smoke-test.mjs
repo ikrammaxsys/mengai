@@ -18,6 +18,7 @@ function startServer() {
     env: {
       ...process.env,
       NODE_ENV: 'development',
+      PERSISTENCE_MODE: 'json',
       MONEY_OVERRIDE_COINS: '20000',
       PORT: String(port),
       GAME_DATA_FILE: dataFile,
@@ -148,6 +149,8 @@ try {
   await waitFor(river, 'space:error', message => /closer/.test(message.message));
   river.send(JSON.stringify({ type: 'dino:start' }));
   await waitFor(river, 'dino:error', message => /closer/.test(message.message));
+  river.send(JSON.stringify({ type: 'cooking:start' }));
+  await waitFor(river, 'cooking:error', message => /closer/.test(message.message));
   assert.equal(riverJoined.weather.type, 'clear');
   assert.ok(riverJoined.weather.endsAt > riverJoined.weather.startedAt);
   const initialRiver = riverJoined.players.find((player) => player.id === riverJoined.selfId);

@@ -1,12 +1,14 @@
 # Mengai
 
-A tiny real-time multiplayer fishing getaway built with Three.js, Vite, Node.js, and WebSockets. The island is assembled from low-poly primitives at runtime, so no downloaded art assets are required. Live room/player state is in memory; catch history, active backpacks, and room leaderboards are stored in a JSON file between server restarts.
+A tiny real-time multiplayer fishing getaway built with Three.js, Vite, Node.js, and WebSockets. The island is assembled from low-poly primitives at runtime, so no downloaded art assets are required. Live room/player state is in memory; persistent progress uses PostgreSQL through a separate API, with explicit JSON storage available for development and tests.
 
 ## Contributing
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for setup, testing, and pull request guidance.
 
 ## Run locally
+
+See [Persistence API setup, endpoints, migration, and testing](docs/POSTGRESQL_API.md) for the separate PostgreSQL service. Configure its URL and backend token before starting the game; JSON storage is an explicit development/test option.
 
 Requirements: Node.js 20 or newer and npm.
 
@@ -62,7 +64,7 @@ Some server IPs are challenged by YouTube with “Sign in to confirm you’re no
 
 Server console output is also appended with timestamps to `logs/server.txt` (override the path with `SERVER_LOG_FILE`). The file is created relative to the server's working directory, and the `logs/` folder is gitignored.
 
-MP3s are cached under `cache/music/` and thumbnails under `cache/thumb/`. The server removes cache files older than 24 hours and enforces a 1 GiB default cache cap (override with `JUKEBOX_CACHE_MAX_BYTES`). The browser loads audio and thumbnails only from this server; audio is played through the Web Audio API for local proximity-volume control. Browser autoplay rules can require **Enable playback** on the jukebox.
+MP3 downloads are staged under `cache/music/` and thumbnails under `cache/thumb/`. In API mode, completed audio is uploaded to durable Linux storage and registered in PostgreSQL before playback is confirmed; users can replay it from in-app music after restarting. The server removes temporary cache files older than 24 hours and enforces a 1 GiB default cache cap (override with `JUKEBOX_CACHE_MAX_BYTES`); retained audio on the API server is separate. The browser loads audio and thumbnails only through the game server; audio is played through the Web Audio API for local proximity-volume control. Browser autoplay rules can require **Enable playback** on the jukebox.
 
 Walk to the jukebox near the island's eastern edge and press **J**. Search results include duration metadata; tracks longer than six minutes cannot be queued. Each room allows ten upcoming tracks (duplicate songs are allowed). The server downloads each requested track before starting playback and broadcasts download/ready/playing state. Unavailable tracks are reported to the requester and skipped. The requester can skip their track, or two distinct players can vote to skip it. The server owns queue order and start times, and clients seek to the room's synchronized offset and periodically correct playback drift. The player has a local volume control and fades to silence outside the hearing radius; background music ducks while the jukebox is audible.
 
@@ -87,7 +89,7 @@ All players use the original rounded character with large eyes, rosy cheeks, a s
 - When the bobber bites, press **Space** within 1.5 seconds to start the gentle reel challenge. Hold Space to lift the marker and release to let it sink; keep it in the green until the meter fills. Losing the meter releases the fish without affecting pity.
 - Test reel difficulty with `?reelDifficulty=0` (easiest) or `?reelDifficulty=1` (hardest). Quick reaction to the bite still improves rare-fish odds.
 - Catches use five procedural low-poly species, log-normal weights, depth-based odds, a variety modifier, and bad-luck protection. Each room shows the top ten catches and each player’s personal best.
-- Press **K** to toggle the leaderboard. Catch records and room leaderboards persist in `server/data/pond-data.json`. Releasing or selling a fish removes it from the Backpack and retains its historical record. Set `GAME_DATA_FILE` to use another JSON path. Returning players restore saved progress by entering the same room and name. See [Pondside Shop and persistence](docs/ECONOMY.md) for shop settings and protocol.
+- Press **K** to toggle the leaderboard. Catch records and room leaderboards persist through the PostgreSQL API. Releasing or selling a fish removes it from the Backpack and retains its historical record. Explicit JSON development mode can use `GAME_DATA_FILE` for an alternate path. Returning players restore saved progress by entering the same room and name. See [Pondside Shop and persistence](docs/ECONOMY.md) for shop settings and protocol.
 - Press **Enter** anywhere in the game to open and focus the room chat; press Enter again to send. Messages also appear briefly above the sender and stay in the right-side chat log (up to 240 characters per message).
 - Your room, player count, and connection status are shown at the top of the screen.
 - Movement is predicted locally for immediate controls. Position snapshots are buffered and interpolated for other players, while the server validates movement and sends corrections for invalid transforms.
@@ -122,6 +124,8 @@ Config lives in `shared/bowlingConfig.ts` (max players, turn time, scoring bonus
 **Turn sync:** bowling uses the arena's server-authoritative model (Option B). The server owns the state machine (`LOBBY`/party lobby -> `ASSIGN_ORDER` -> `aiming` -> `rolling` -> `settling` -> `scoring` -> `turn_end` -> `game_over`), validates that only the active player can throw and that aim/power stay in range, runs a deterministic fixed-step ball/pin simulation, and broadcasts authoritative snapshots at 20 Hz. Clients render the streamed ball and pins and never compute or submit their own pin count, so every player sees the same result and the scoreboard only updates from the server. Best solo scores persist through the existing JSON game-data store. A server-side `awardBowlingReward` hook emits `first-strike` and `party-win` events; existing reward handling can subscribe there without adding a new reward type.
 
 ### Latency and jitter testing
+
+Remote movement blends back over 150 ms whenever fresh snapshots replace predicted movement, including short delays. Corrections of 6 metres or more apply immediately. The server skips routine room snapshots for a client whose outgoing queue exceeds 16 KiB, then resumes with current state after the queue drains. Gameplay events remain reliable. Incoming messages are parsed once and dispatched immediately unless simulated delay is enabled.
 
 In development, add query parameters to simulate network conditions and show diagnostics:
 
@@ -158,7 +162,8 @@ server/src/
   fishing.ts        Server-only weighted catch rolls and log-normal sizes
   rooms.ts          In-memory room and player lifecycle
   inventory.ts      Replaceable inventory store interface and in-memory session adapter
-  persistence.ts    JSON-backed catch history, inventories, and leaderboard hydration
+  persistence.ts    Shared persistence rules and explicit JSON development adapter
+  database/         PostgreSQL API, transactions, media storage, and remote game adapter
   types.ts          Shared server-side state and map constants
   bowling.ts        Authoritative bowling rules, turn state machine, and events
   bowlingPhysics.ts Deterministic server-side ball and pin simulation
@@ -210,9 +215,11 @@ Messages are JSON objects with a `type` field. The server is authoritative for r
 | Server → room | `bowlingReward` | `{ playerId, name, kind, label }` reward hook for a first strike or party win. |
 | Server → peers | `player_left` | `{ playerId }`; sent when a disconnected player’s 10-second resume grace expires. During grace, the player retains their ID and position. |
 
-All room broadcasts are scoped to that room. On startup, the server loads the JSON data file and rebuilds each room’s top-ten leaderboard and personal bests from the full catch history. Released fish remain in the catch history and leaderboard, while only unreleased fish are restored to the Backpack. A room with a leaderboard is retained after its last player leaves so its board can be restored when someone rejoins.
+All room broadcasts are scoped to that room. On startup, the server loads committed progress through the persistence API and rebuilds each room’s top-ten leaderboard and personal bests from the full catch history. Released fish remain in the catch history and leaderboard, while only unreleased fish are restored to the Backpack. A room with a leaderboard is retained after its last player leaves so its board can be restored when someone rejoins.
 
 ## Office arcade
+
+Underwater Diner is at the bottom east-row computer opposite Space Impact 3. Cook and serve burgers, fries, and drinks during 60-second shifts; collect food before it burns and keep customers happy. Use 1/2/3 for stations and Q/W/E for customers, or tap/click the controls. See [Underwater Diner rules and protocol](docs/COOKING_GAME.md).
 
 Dinosaur Runner is at the top east-row computer opposite Flappy Bird. Jump over cacti and duck under flying birds, with increasing levels and separate high-score rewards. See [Dinosaur Runner](docs/DINOSAUR_RUNNER.md).
 

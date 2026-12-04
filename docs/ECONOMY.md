@@ -21,9 +21,11 @@ The coin, scrap, and Koi testing overrides require `NODE_ENV=development` or `NO
 - `favourite_catch` locks or unlocks a catch for sale, release and cooking. `buy_item` validates availability, ownership, and requirements. `equip` accepts only items owned in the matching slot.
 - `sell_trophy` identifies the trophy by encounter. The server records victory statistics and trophies together, and retains sold encounter receipts to prevent duplicate rewards after reconnect or restart.
 - Public player snapshots contain equipment and seating state. Wallets, favourites, trophy receipts, and the most recent 100 transaction records travel only to the owning connection.
-- Economy changes serialize through the JSON write queue. The server publishes changes after writing and renaming a temporary file.
+- Economy changes serialize through the persistence API and commit in a PostgreSQL transaction together with a retry-safe operation receipt. The game publishes confirmed changes after commit. Explicit JSON development mode retains the original write queue and file replacement behavior. See [PostgreSQL API](POSTGRESQL_API.md) for setup and migration.
 
 ## Office arcade rewards
+
+Underwater Diner uses separate cooking records and awards the same 30-coin personal best reward plus 50 extra for a global record. Its 60-second server-timed shift records the final score after patience penalties; unfinished shifts cancelled before the cutoff earn nothing. See [Underwater Diner](COOKING_GAME.md).
 
 Dinosaur Runner also has independent personal/global records with the same 30-coin personal reward and additional 50-coin global bonus. See [Dinosaur Runner](DINOSAUR_RUNNER.md).
 

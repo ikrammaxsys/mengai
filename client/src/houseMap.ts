@@ -1591,15 +1591,16 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
     panel.position.set(0, 0.28, 0);
     const spaceMonitor = Math.abs(seatX + 6.05) < 0.01 && Math.abs(seatZ + 5.55) < 0.01;
     const dinosaurMonitor = Math.abs(seatX + 2.95) < 0.01 && Math.abs(seatZ + 10.85) < 0.01;
-    const arcadeMonitor = dinosaurMonitor || spaceMonitor || (Math.abs(seatX + 6.05) < 0.01 && Math.abs(seatZ + 10.85) < 0.01);
+    const cookingMonitor = Math.abs(seatX + 2.95) < 0.01 && Math.abs(seatZ + 5.55) < 0.01;
+    const arcadeMonitor = cookingMonitor || dinosaurMonitor || spaceMonitor || (Math.abs(seatX + 6.05) < 0.01 && Math.abs(seatZ + 10.85) < 0.01);
     const arcadeCanvas = document.createElement('canvas');
     arcadeCanvas.width = 512; arcadeCanvas.height = 256;
     if (arcadeMonitor) {
       const context = arcadeCanvas.getContext('2d')!;
       context.fillStyle = '#27613b'; context.fillRect(0, 0, 512, 256);
       context.fillStyle = '#ffffff'; context.font = 'bold 48px sans-serif';
-      context.font = `bold ${spaceMonitor || dinosaurMonitor ? 38 : 48}px sans-serif`;
-      context.fillText(dinosaurMonitor ? 'DINO RUNNER' : spaceMonitor ? 'SPACE IMPACT 3' : 'FLAPPY BIRD', 32, 100);
+      context.font = `bold ${cookingMonitor ? 34 : spaceMonitor || dinosaurMonitor ? 38 : 48}px sans-serif`;
+      context.fillText(cookingMonitor ? 'UNDERWATER DINER' : dinosaurMonitor ? 'DINO RUNNER' : spaceMonitor ? 'SPACE IMPACT 3' : 'FLAPPY BIRD', 32, 100);
       context.font = '32px sans-serif'; context.fillText('E · Play Arcade', 32, 170);
     }
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.51, 0.29), arcadeMonitor

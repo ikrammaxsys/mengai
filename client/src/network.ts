@@ -369,16 +369,23 @@ export class Network {
   }
 
   private scheduleReceive(raw: string): void {
-    let type = '';
-    try { type = String((JSON.parse(raw) as Record<string, unknown>).type ?? ''); } catch { return; }
+    let message: Record<string, unknown>;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+      message = parsed as Record<string, unknown>;
+    } catch { return; }
+    const type = String(message.type ?? '');
     if (this.shouldDrop(type, 'receive')) return;
-    window.setTimeout(() => this.dispatch(raw), this.simulatedDelay());
+    const delay = this.simulatedDelay();
+    if (delay > 0) window.setTimeout(() => this.dispatch(message), delay);
+    else this.dispatch(message);
   }
 
-  private dispatch(raw: string): void {
-      let message: Record<string, unknown>;
-      try { message = JSON.parse(raw) as Record<string, unknown>; } catch { return; }
+  private dispatch(message: Record<string, unknown>): void {
       switch (message.type) {
+        case 'cooking:board': case 'cooking:state': case 'cooking:result': case 'cooking:error':
+          window.dispatchEvent(new CustomEvent('cooking:response', { detail: message })); break;
         case 'flappy:board': case 'flappy:start': case 'flappy:result': case 'flappy:error':
         case 'space:board': case 'space:start': case 'space:result': case 'space:error':
         case 'dino:board': case 'dino:start': case 'dino:result': case 'dino:error':
@@ -679,6 +686,7 @@ export class Network {
     this.socket?.close();
   }
   sendFlappy(message: import('../../shared/flappyBird').FlappyRequest | import('../../shared/spaceImpact').SpaceRequest | import('../../shared/dinosaur').DinosaurRequest): void { this.send(message); }
+  sendCooking(message: import('../../shared/cooking').CookingRequest): void { this.send(message); }
 
   private send(message: object): void {
     const socket = this.socket;

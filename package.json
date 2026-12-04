@@ -6,9 +6,14 @@
   "scripts": {
     "dev": "concurrently -k -n server,client -c green,cyan \"npm:dev:server\" \"npm:dev:client\"",
     "dev:server": "tsx watch server/src/index.ts",
+    "dev:persistence": "tsx watch server/src/database/api.ts",
+    "dev:full": "concurrently -k -n api,game -c blue,green \"npm:dev:persistence\" \"npm:dev\"",
+    "import:postgres": "tsx scripts/import-postgres.ts",
+    "test:postgres": "tsx scripts/test-postgres-api.ts",
+    "test:music-catalog": "tsx scripts/test-music-catalog.ts",
     "dev:client": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "test": "tsx scripts/test-character-model.ts && tsx scripts/test-flappy.ts && tsx scripts/test-avatar-camera.ts && tsx scripts/test-reel-game.ts && tsx scripts/test-persistence.ts && tsx scripts/test-paintings.ts && tsx scripts/test-weather.ts && tsx scripts/test-chickens.ts && tsx scripts/test-arenas.ts && tsx scripts/test-bowling.ts && tsx scripts/test-house.ts && node scripts/smoke-test.mjs",
+    "test": "tsx scripts/test-cooking.ts && tsx scripts/test-remote-recovery.ts && tsx scripts/test-character-model.ts && tsx scripts/test-flappy.ts && tsx scripts/test-avatar-camera.ts && tsx scripts/test-reel-game.ts && tsx scripts/test-persistence.ts && tsx scripts/test-paintings.ts && tsx scripts/test-weather.ts && tsx scripts/test-chickens.ts && tsx scripts/test-arenas.ts && tsx scripts/test-bowling.ts && tsx scripts/test-house.ts && node scripts/smoke-test.mjs",
     "simulate:fishing": "tsx scripts/simulate-fishing.ts",
     "start": "tsx server/src/index.ts"
   },
@@ -17,10 +22,12 @@
     "livekit-client": "^2.23.0",
     "livekit-server-sdk": "^2.19.2",
     "pdfjs-dist": "^4.10.38",
+    "pg": "^8.23.1",
     "three": "^0.170.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@types/pg": "^8.23.1",
     "@types/three": "^0.170.0",
     "@types/ws": "^8.5.13",
     "concurrently": "^9.1.0",
