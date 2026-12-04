@@ -773,7 +773,7 @@ function enterHouseMap(snapshot: HouseSnapshot): void {
   houseView.enter(snapshot, selfId);
 }
 
-function exitHouseMap(position?: { x: number; z: number; facing: number }): void {
+function exitHouseMap(position?: { x: number; z: number; facing: number }, caughtByGhost = false): void {
   houseMode = false;
   jukebox.close();
   houseJukeboxPrompt.classList.add('hidden');
@@ -783,6 +783,10 @@ function exitHouseMap(position?: { x: number; z: number; facing: number }): void
   appRoot.classList.remove('in-house');
   keys.clear();
   if (position) scene.setLocalMotion(position.x, position.z, position.facing);
+  if (caughtByGhost) {
+    showHitFlash();
+    showToast('👻 The office ghost caught you! Respawned outside.');
+  }
 }
 
 function enterBowlingLane(game: import('../../shared/bowlingConfig').BowlingSnapshot): void {
@@ -3271,7 +3275,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     portalExited: (respawned) => exitCrocodileArena(respawned),
     houseEntered: (house) => enterHouseMap(house),
     houseState: (house) => houseView.receive(house),
-    houseExited: (position) => exitHouseMap(position),
+    houseExited: (position, caughtByGhost) => exitHouseMap(position, caughtByGhost),
     bowlingEntered: (game) => enterBowlingLane(game),
     bowlingState: (game) => bowlingMode.receive(game),
     bowlingPartyState: (party) => bowlingMode.handlePartyState(party),

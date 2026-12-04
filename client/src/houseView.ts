@@ -64,6 +64,11 @@ export class HouseView {
   private cameraArmDist = 5.2;
   private cameraFacing = 0;
   private cameraInitialized = false;
+  private readonly ghostRig: { group: THREE.Group; shroud: THREE.Group; light: THREE.PointLight; label: HTMLElement };
+  private ghostActive = false;
+  private ghostTargetX = 0;
+  private ghostTargetZ = 0;
+  private ghostTargetFacing = 0;
   private readonly tempVec = new THREE.Vector3();
 
   constructor(root: HTMLElement, callbacks: HouseViewCallbacks) {
@@ -83,6 +88,7 @@ export class HouseView {
     root.querySelector<HTMLElement>('#house-canvas-host')!.appendChild(this.renderer.domElement);
 
     this.mapRig = buildHouseMap(this.scene);
+    this.ghostRig = this.createGhostRig();
     window.addEventListener('resize', this.onResize);
   }
 
@@ -93,6 +99,10 @@ export class HouseView {
     this.snapshot = null;
     this.predictedPlayer = null;
     this.cameraInitialized = false;
+    this.ghostActive = false;
+    this.ghostRig.group.visible = false;
+    this.ghostRig.label.style.display = 'none';
+    this.mapRig.setHauntLighting(false, true);
     this.clearAvatars();
     this.receive(snapshot);
   }
@@ -103,6 +113,10 @@ export class HouseView {
     this.snapshot = null;
     this.predictedPlayer = null;
     this.cameraInitialized = false;
+    this.ghostActive = false;
+    this.ghostRig.group.visible = false;
+    this.ghostRig.label.style.display = 'none';
+    this.mapRig.setHauntLighting(false, true);
     this.clearAvatars();
   }
 
@@ -111,6 +125,19 @@ export class HouseView {
     this.snapshot = snapshot;
     this.middlePartitionOpen = Boolean(snapshot.middlePartitionOpen);
     this.toiletDoorOpen = Boolean(snapshot.toiletDoorOpen);
+    const ghost = snapshot.ghost;
+    if (ghost?.active) {
+      if (!this.ghostActive) {
+        this.ghostRig.group.position.set(ghost.x, 0, ghost.z);
+        this.ghostRig.group.rotation.y = ghost.facing;
+      }
+      this.ghostActive = true;
+      this.ghostTargetX = ghost.x;
+      this.ghostTargetZ = ghost.z;
+      this.ghostTargetFacing = ghost.facing;
+    } else {
+      this.ghostActive = false;
+    }
     if (firstSnapshot) {
       this.middlePartitionProgress = this.middlePartitionOpen ? 1 : 0;
       this.mapRig.setMiddlePartitionProgress(this.middlePartitionProgress);
@@ -369,6 +396,27 @@ export class HouseView {
       this.mapRig.setToiletDoorProgress(this.toiletDoorProgress);
     }
 
+    this.ghostRig.group.visible = this.ghostActive;
+    if (this.ghostActive) {
+      const ghostBlend = 1 - Math.exp(-14 * Math.min(delta, 0.1));
+      this.ghostRig.group.position.x += (this.ghostTargetX - this.ghostRig.group.position.x) * ghostBlend;
+      this.ghostRig.group.position.z += (this.ghostTargetZ - this.ghostRig.group.position.z) * ghostBlend;
+      const gTurn = Math.atan2(
+        Math.sin(this.ghostTargetFacing - this.ghostRig.group.rotation.y),
+        Math.cos(this.ghostTargetFacing - this.ghostRig.group.rotation.y),
+      );
+      this.ghostRig.group.rotation.y += gTurn * ghostBlend;
+      const t = now * 0.001;
+      this.ghostRig.shroud.position.y = 0.18 + Math.sin(t * 3.8) * 0.12;
+      this.ghostRig.shroud.rotation.z = Math.sin(t * 2.7) * 0.08;
+      this.ghostRig.light.intensity = 2.1 + Math.sin(t * 14) * 0.55;
+      // Irregular Phasmophobia-style office light flicker (on/off) during the hunt
+      const flickerWave = Math.sin(t * 19.5) * Math.sin(t * 7.8 + 0.9) + Math.sin(t * 31) * 0.35;
+      this.mapRig.setHauntLighting(true, flickerWave > 0.05);
+    } else {
+      this.mapRig.setHauntLighting(false, true);
+    }
+
     const nearCard = !this.localSeatedSeatId && this.isNearAccessCard();
     const nearExit = !this.localSeatedSeatId && !nearCard && this.isNearExit();
     const nearToiletDoor = !this.localSeatedSeatId && !nearCard && !nearExit && this.isNearToiletDoor();
@@ -402,6 +450,9 @@ export class HouseView {
       this.exitPrompt.classList.remove('hidden');
     } else if (nearSeat) {
       this.exitPrompt.innerHTML = 'Press <kbd>E</kbd> to sit';
+      this.exitPrompt.classList.remove('hidden');
+    } else if (this.ghostActive) {
+      this.exitPrompt.innerHTML = '👻 <strong>GHOST HUNT</strong> — Run! Don&apos;t let it touch you!';
       this.exitPrompt.classList.remove('hidden');
     } else {
       this.exitPrompt.classList.add('hidden');
@@ -450,6 +501,60 @@ export class HouseView {
       const sy = (-this.tempVec.y * 0.5 + 0.5) * height;
       avatar.label.style.transform = `translate(-50%, -100%) translate(${sx}px, ${sy}px)`;
     }
+    if (this.ghostActive) {
+      this.tempVec.set(this.ghostRig.group.position.x, this.ghostRig.group.position.y + 2.25, this.ghostRig.group.position.z);
+      this.tempVec.project(this.camera);
+      const ghostVisible = this.tempVec.z >= -1 && this.tempVec.z <= 1;
+      this.ghostRig.label.style.display = ghostVisible ? 'block' : 'none';
+      if (ghostVisible) {
+        const sx = (this.tempVec.x * 0.5 + 0.5) * width;
+        const sy = (-this.tempVec.y * 0.5 + 0.5) * height;
+        this.ghostRig.label.style.transform = `translate(-50%, -100%) translate(${sx}px, ${sy}px)`;
+      }
+    } else {
+      this.ghostRig.label.style.display = 'none';
+    }
+  }
+
+  private createGhostRig(): { group: THREE.Group; shroud: THREE.Group; light: THREE.PointLight; label: HTMLElement } {
+    const group = new THREE.Group();
+    const shroud = new THREE.Group();
+    const ghostMat = new THREE.MeshStandardMaterial({
+      color: '#b8f4ff',
+      emissive: '#3cd7ff',
+      emissiveIntensity: 0.75,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.35,
+    });
+    const cloak = new THREE.Mesh(new THREE.ConeGeometry(0.48, 1.35, 10, 1, true), ghostMat);
+    cloak.position.y = 0.72;
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), ghostMat);
+    torso.position.y = 1.18;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), ghostMat);
+    head.position.set(0, 1.56, 0.04);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff3b5c' });
+    for (const side of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), eyeMat);
+      eye.position.set(side * 0.09, 1.58, 0.25);
+      const arm = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.55, 6), ghostMat);
+      arm.position.set(side * 0.34, 1.12, 0.22);
+      arm.rotation.x = Math.PI * 0.42;
+      shroud.add(eye, arm);
+    }
+    shroud.add(cloak, torso, head);
+    const light = new THREE.PointLight('#5ce8ff', 2.2, 9.5, 1.5);
+    light.position.set(0, 1.35, 0);
+    group.add(shroud, light);
+    group.visible = false;
+    this.scene.add(group);
+
+    const label = document.createElement('div');
+    label.className = 'name-label';
+    label.textContent = '👻 GHOST';
+    label.style.display = 'none';
+    this.labelsHost.appendChild(label);
+    return { group, shroud, light, label };
   }
 
   private createStrawHat(): THREE.Group {

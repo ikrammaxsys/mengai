@@ -295,6 +295,14 @@ export interface HousePlayerSnapshot {
   equipped?: Record<string, string | null>;
 }
 
+export interface HouseGhostSnapshot {
+  active: boolean;
+  x: number;
+  z: number;
+  facing: number;
+  huntEndsAt: number;
+}
+
 export interface HouseSnapshot {
   roomId: string;
   serverTime: number;
@@ -302,7 +310,49 @@ export interface HouseSnapshot {
   exitDoor: { x: number; z: number; useRadius: number };
   middlePartitionOpen: boolean;
   toiletDoorOpen: boolean;
+  ghost?: HouseGhostSnapshot | null;
 }
+
+export const HOUSE_GHOST_CONFIG = {
+  minIdleMs: 25_000,
+  maxIdleMs: 48_000,
+  minHuntMs: 16_000,
+  maxHuntMs: 24_000,
+  speed: 3.55,
+  killRadius: 0.95,
+  minSpawnDistance: 6.5,
+} as const;
+
+export interface HouseGhostNode {
+  x: number;
+  z: number;
+  neighbors: readonly number[];
+}
+
+/** Connected collision-free office navigation graph for Ghost Hunt pathfinding. */
+export const HOUSE_GHOST_NODES: readonly HouseGhostNode[] = [
+  /* 0: N_WEST */        { x: -7.8, z: -24.8, neighbors: [1, 4, 19] },
+  /* 1: N_MID */         { x: -2.0, z: -24.5, neighbors: [0, 2] },
+  /* 2: N_EAST */        { x: 3.8, z: -24.5, neighbors: [1, 3, 5] },
+  /* 3: N_LOUNGE */      { x: 3.2, z: -28.6, neighbors: [2] },
+  /* 4: N_MID_AISLE_W */ { x: -7.8, z: -19.8, neighbors: [0, 5] },
+  /* 5: N_MID_AISLE_E */ { x: 3.8, z: -19.8, neighbors: [2, 4, 6] },
+  /* 6: N_SOUTH_E */     { x: 3.8, z: -15.2, neighbors: [5, 7] },
+  /* 7: N_GATE */        { x: 2.2, z: -14.0, neighbors: [6, 8, 17] },
+  /* 8: C_NORTH */       { x: 0.8, z: -10.0, neighbors: [7, 9, 17] },
+  /* 9: C_MID */         { x: 0.0, z: -3.5, neighbors: [8, 10, 11] },
+  /* 10: C_PANTRY */     { x: 2.8, z: -4.5, neighbors: [9] },
+  /* 11: C_SOUTH */      { x: -0.4, z: 3.5, neighbors: [9, 12] },
+  /* 12: S_NORTH */      { x: -0.8, z: 7.5, neighbors: [11, 13] },
+  /* 13: S_CENTER */     { x: -0.8, z: 11.2, neighbors: [12, 14] },
+  /* 14: S_HALL_C */     { x: -0.8, z: 14.5, neighbors: [13, 15, 16] },
+  /* 15: S_STUDIO */     { x: -7.2, z: 17.5, neighbors: [14] },
+  /* 16: S_LAB */        { x: 2.4, z: 17.5, neighbors: [14] },
+  /* 17: C_CROSS_N */    { x: 0.8, z: -12.6, neighbors: [7, 8, 18] },
+  /* 18: TOILET_ENTRY */ { x: -7.8, z: -12.6, neighbors: [17] },
+  /* 19: WEST_HALL_N */  { x: -11.4, z: -24.8, neighbors: [0, 20] },
+  /* 20: WEST_HALL_MID */{ x: -11.4, z: -18.0, neighbors: [19] },
+];
 
 export interface HouseTransform {
   x: number;

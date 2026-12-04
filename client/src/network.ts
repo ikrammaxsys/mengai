@@ -270,7 +270,7 @@ type Handlers = {
   portalExited: (respawned: boolean) => void;
   houseEntered: (house: HouseSnapshot) => void;
   houseState: (house: HouseSnapshot) => void;
-  houseExited: (position: { x: number; z: number; facing: number }) => void;
+  houseExited: (position: { x: number; z: number; facing: number }, caughtByGhost?: boolean) => void;
   bowlingEntered: (game: BowlingSnapshot) => void;
   bowlingState: (game: BowlingSnapshot) => void;
   bowlingPartyState: (party: BowlingPartyState) => void;
@@ -459,7 +459,7 @@ export class Network {
         case 'portalExit': this.handlers.portalExited(Boolean(message.respawned)); break;
         case 'houseEnter': this.handlers.houseEntered(message.house as HouseSnapshot); break;
         case 'houseState': this.handlers.houseState(message.house as HouseSnapshot); break;
-        case 'houseExit': this.handlers.houseExited((message.position as { x: number; z: number; facing: number }) ?? { x: 0, z: 0, facing: 0 }); break;
+        case 'houseExit': this.handlers.houseExited((message.position as { x: number; z: number; facing: number }) ?? { x: 0, z: 0, facing: 0 }, Boolean(message.caughtByGhost)); break;
         case 'bowlingEnter': this.handlers.bowlingEntered(message.game as BowlingSnapshot); break;
         case 'bowlingState': this.handlers.bowlingState(message.game as BowlingSnapshot); break;
         case 'bowlingPartyState': this.handlers.bowlingPartyState(message as unknown as BowlingPartyState); break;

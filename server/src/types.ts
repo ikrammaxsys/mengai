@@ -177,6 +177,16 @@ export interface Room {
   ferrisWheelStartedAt: number;
   houseMiddlePartitionOpen: boolean;
   houseToiletDoorOpen: boolean;
+  houseGhost: {
+    active: boolean;
+    x: number;
+    z: number;
+    facing: number;
+    huntEndsAt: number;
+    nextHuntAt: number;
+    lastTickAt: number;
+    currentNode: number;
+  };
   islandVisitorSettings: Map<string, unknown>;
 }
 

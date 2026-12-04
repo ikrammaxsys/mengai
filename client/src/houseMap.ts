@@ -6,6 +6,8 @@ export interface HouseMapRig {
   setMiddlePartitionProgress(openProgress: number): void;
   /** 0 = locked closed across the West toilet corridor, 1 = unlocked & swung open. */
   setToiletDoorProgress(openProgress: number): void;
+  /** Controls Phasmophobia-style flickering office lights during a Ghost Hunt. */
+  setHauntLighting(hauntActive: boolean, lightOn: boolean): void;
 }
 
 /**
@@ -38,10 +40,12 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   dirLight.position.set(10, 24, 12);
   scene.add(dirLight);
 
+  const ceilingLights: THREE.PointLight[] = [];
   for (const lz of [-24, -10, 2, 14]) {
     const ceilingLight = new THREE.PointLight('#fff9ef', 1.15, 24, 1.5);
     ceilingLight.position.set(0, wallH - 0.5, lz);
     scene.add(ceilingLight);
+    ceilingLights.push(ceilingLight);
   }
   // Warm golden accent glow near the Pantry area (matching the warm backdrop in the real office)
   const pantryWarmLight = new THREE.PointLight('#ffcf86', 1.4, 14, 1.6);
@@ -1776,5 +1780,32 @@ export function buildHouseMap(scene: THREE.Scene): HouseMapRig {
   addRfidReader(exit.x + 1.15, 1.25, minZ + 0.16, 0, new THREE.MeshStandardMaterial({ color: '#45b6fe', emissive: '#1e88e5', emissiveIntensity: 1.3, roughness: 0.25 }));
   addFloorLabel('EXIT', exit.x, minZ + 1.55, 2.2);
 
-  return { setMiddlePartitionProgress, setToiletDoorProgress };
+  const setHauntLighting = (hauntActive: boolean, lightOn: boolean): void => {
+    if (!hauntActive) {
+      scene.background = new THREE.Color('#f4f6f8');
+      if (scene.fog instanceof THREE.FogExp2) scene.fog.color.set('#f4f6f8');
+      hemi.intensity = 1.3;
+      dirLight.intensity = 1.25;
+      for (const light of ceilingLights) light.intensity = 1.15;
+      pantryWarmLight.intensity = 1.4;
+      alcoveLight.intensity = 1.4;
+      meetingCoveLight.intensity = 1.1;
+      labWarmLight.intensity = 1.25;
+      ceilingPanelMat.color.set('#ffffff');
+      return;
+    }
+    const bgHex = lightOn ? '#b9c7d6' : '#090d14';
+    scene.background = new THREE.Color(bgHex);
+    if (scene.fog instanceof THREE.FogExp2) scene.fog.color.set(bgHex);
+    hemi.intensity = lightOn ? 0.95 : 0.14;
+    dirLight.intensity = lightOn ? 0.8 : 0.08;
+    for (const light of ceilingLights) light.intensity = lightOn ? 0.9 : 0.04;
+    pantryWarmLight.intensity = lightOn ? 0.8 : 0.05;
+    alcoveLight.intensity = lightOn ? 0.8 : 0.05;
+    meetingCoveLight.intensity = lightOn ? 0.7 : 0.05;
+    labWarmLight.intensity = lightOn ? 0.75 : 0.05;
+    ceilingPanelMat.color.set(lightOn ? '#dbeeff' : '#18202c');
+  };
+
+  return { setMiddlePartitionProgress, setToiletDoorProgress, setHauntLighting };
 }
