@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FISH_CONFIG, type FishSpeciesId } from '../../shared/fishConfig';
 import { createGiantSquidModel } from './giantSquidModel';
+import { createOarfishModel } from './oarfishModel';
 
 const fishById = new Map(FISH_CONFIG.species.map((fish) => [fish.id, fish]));
 
@@ -73,42 +74,7 @@ export function createFishModel(speciesId: FishSpeciesId, weightKg: number): THR
     addSphere(fish, '#8298a1', [0.57, 0.27, 0.28], [0.15, 0.045, 0.05], 7);
     addSphere(fish, '#42545a', [0.78, -0.08, 0.17], [0.06, 0.035, 0.035], 6);
   } else if (speciesId === 'ikan-naga') {
-    const bodyPoints: THREE.Vector3[] = [];
-    for (let index = 0; index < 9; index++) {
-      const progress = index / 8;
-      const x = 0.58 - progress * 1.95;
-      const y = Math.sin(progress * Math.PI * 2.2) * 0.16;
-      bodyPoints.push(new THREE.Vector3(x, y, 0));
-      const radius = 0.16 - progress * 0.085;
-      addSphere(fish, progress > 0.55 ? '#a48647' : '#167a68', [x, y, 0], [0.2 - progress * 0.08, radius, radius * 0.82], 7, progress < 0.35 ? '#0c554d' : undefined);
-      addSphere(fish, '#d6ad5c', [x, y - radius * 0.42, 0.015], [0.13 - progress * 0.05, radius * 0.42, radius * 0.48], 6);
-      if (index < 7) addFin(fish, '#d9aa4d', [x, y + radius * 0.8, 0], [0.2, 0.32, 0.22]);
-    }
-    addSphere(fish, '#176c5e', [0.68, 0.02, 0], [0.28, 0.23, 0.2], 7);
-    addSphere(fish, '#ffce67', [0.78, 0.11, 0.17], [0.085, 0.09, 0.055], 7, '#c88725');
-    addSphere(fish, '#273b32', [0.81, 0.11, 0.21], [0.035, 0.045, 0.025], 5);
-    for (const y of [-0.08, -0.17]) {
-      const whisker = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.42, 5), mat('#d9b35d'));
-      whisker.position.set(0.83, y, 0.1); whisker.rotation.z = -0.62; fish.add(whisker);
-    }
-    for (const x of [0.54, 0.67]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.26, 5), mat('#d8b15c'));
-      horn.position.set(x, 0.24, 0); horn.rotation.z = -0.25; fish.add(horn);
-    }
-    const tailPivot = new THREE.Group();
-    tailPivot.position.copy(bodyPoints[8]);
-    const tailMaterial = new THREE.MeshStandardMaterial({ color: '#e69a4c', roughness: 0.7, flatShading: true, transparent: true, opacity: 0.78, emissive: '#a64b27', emissiveIntensity: 0.2 });
-    const tailFin = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.68, 5), tailMaterial);
-    tailFin.rotation.z = -Math.PI / 2; tailFin.position.x = -0.28; tailPivot.add(tailFin);
-    fish.add(tailPivot);
-    fish.userData.tailPivot = tailPivot;
-    const sparkles: THREE.Mesh[] = [];
-    for (let index = 0; index < 4; index++) {
-      const sparkle = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), new THREE.MeshBasicMaterial({ color: '#f5d477', transparent: true, opacity: 0.55 }));
-      sparkle.position.set(0.1 - index * 0.38, 0.34 + (index % 2) * 0.08, 0.12);
-      fish.add(sparkle); sparkles.push(sparkle);
-    }
-    fish.userData.sparkles = sparkles;
+    fish.add(createOarfishModel());
   } else if (speciesId === 'bluegill') {
     addSphere(fish, '#71834b', [0, 0, 0], [0.51, 0.55, 0.2], 9);
     addSphere(fish, '#e4a64b', [0.04, -0.24, 0.025], [0.39, 0.29, 0.195], 8);

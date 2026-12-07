@@ -30,6 +30,8 @@ The pond includes **Sotong Gergasi**, a super-rare legendary giant squid weighin
 
 Sotong Gergasi's catch, backpack, and leaderboard previews share a horizontal coral-red 3D model with a pointed mantle, broad peach fins, large eyes, spotted skin, eight arms, and two long tentacles with pale suckers.
 
+Ikan Naga uses a horizontal oarfish model with a silver-lavender ribbon body, dark markings, a continuous red dorsal fin, large gold-rimmed eyes, and long red head and pelvic streamers across the same previews.
+
 The Vite client runs on port `5173`; the WebSocket, room-list API, and voice-token endpoint run privately on port `3002`. Vite proxies same-origin `/ws` upgrades and `/api` and `/voice-token` requests to the local server, so a single public tunnel is enough. LiveKit signaling/media traffic connects directly from the browser to `LIVEKIT_URL`.
 
 ### Share the dev app with ngrok

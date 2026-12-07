@@ -33,6 +33,20 @@ for (const weight of [200, 320, 500]) {
   assert.equal(tentacles, 2);
 }
 
+for (const weight of [20, 35, 60]) {
+  const model = createFishModel('ikan-naga', weight);
+  const size = new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3());
+  assert.ok(size.x > size.y * 1.5, 'Ikan Naga retains a long horizontal silhouette');
+  assert.ok(size.x < 4.5 && size.y < 3.5, 'Ikan Naga fits the existing preview cameras');
+  assert.ok(model.getObjectByName('oarfish-body'));
+  assert.ok(model.getObjectByName('oarfish-dorsal-fin'));
+  model.traverse((part) => {
+    if (part instanceof THREE.Mesh) {
+      assert.ok(Array.from(part.geometry.getAttribute('position').array).every(Number.isFinite), 'oarfish geometry must be finite');
+    }
+  });
+}
+
 for (const weather of WEATHER_TYPES) {
   for (const depth of [0, 0.5, 1]) {
     for (const pityMisses of [0, 10]) {
