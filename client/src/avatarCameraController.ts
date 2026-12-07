@@ -60,24 +60,8 @@ export class AvatarCameraController {
     delta: number,
     isObstructed: (point: THREE.Vector3) => boolean,
   ): void {
-    if (this.held) {
-      this.held.seconds += delta;
-      if (this.held.seconds > holdDelay) {
-        this.held.continuous = true;
-        this.targetHeading -= this.held.direction * orbitSpeed * Math.min(delta, this.held.seconds - holdDelay);
-      }
-    }
-
+    this.updateHeading(facing, delta);
     const damping = 1 - Math.exp(-14 * delta);
-    const rotation = this.orbiting
-      ? this.targetHeading - this.heading
-      : shortestAngleDelta(this.heading, facing);
-    this.heading += rotation * damping;
-    if (!this.orbiting) this.targetHeading = this.heading;
-    // Rebase both angles together to retain the direction of queued steps.
-    const turns = Math.trunc(this.heading / (2 * Math.PI)) * 2 * Math.PI;
-    this.heading -= turns;
-    this.targetHeading -= turns;
     this.zoom = THREE.MathUtils.lerp(this.zoom, this.targetZoom, damping);
     this.offset.set(-11 * Math.sin(this.heading), 7.7, -11 * Math.cos(this.heading)).multiplyScalar(this.zoom);
 
@@ -100,6 +84,28 @@ export class AvatarCameraController {
     }
     this.clearance = Math.min(safeFraction, THREE.MathUtils.lerp(this.clearance, safeFraction, damping));
     position.copy(pivot).addScaledVector(this.offset, this.clearance);
+  }
+
+  updateHeading(facing: number, delta: number): number {
+    if (this.held) {
+      this.held.seconds += delta;
+      if (this.held.seconds > holdDelay) {
+        this.held.continuous = true;
+        this.targetHeading -= this.held.direction * orbitSpeed * Math.min(delta, this.held.seconds - holdDelay);
+      }
+    }
+
+    const damping = 1 - Math.exp(-14 * delta);
+    const rotation = this.orbiting
+      ? this.targetHeading - this.heading
+      : shortestAngleDelta(this.heading, facing);
+    this.heading += rotation * damping;
+    if (!this.orbiting) this.targetHeading = this.heading;
+    // Rebase both angles together to retain the direction of queued steps.
+    const turns = Math.trunc(this.heading / (2 * Math.PI)) * 2 * Math.PI;
+    this.heading -= turns;
+    this.targetHeading -= turns;
+    return this.heading;
   }
 
   initialize(facing: number): void {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { AvatarCameraController } from './avatarCameraController';
 import { FLAPPY_COMPUTER } from '../../shared/flappyBird';
 import { SPACE_COMPUTER } from '../../shared/spaceImpact';
 import { DINO_COMPUTER } from '../../shared/dinosaur';
@@ -17,7 +18,7 @@ import {
   type HouseSnapshot,
 } from '../../shared/houseConfig';
 import { buildHouseMap, type HouseMapRig } from './houseMap';
-import { animatePlayerCharacter, createPlayerCharacter, type CharacterRig } from './characterModel';
+import { animatePlayerCharacter, applyCharacterShirt, createPlayerCharacter, type CharacterRig } from './characterModel';
 import { createBodyAccessory, createHeadAccessory, createHeldAccessory } from './accessoryModels';
 import { createContactShadow } from './lighting';
 
@@ -44,6 +45,7 @@ interface HouseAvatar {
 }
 
 export class HouseView {
+  readonly avatarCamera = new AvatarCameraController();
   readonly renderer: THREE.WebGLRenderer;
   readonly camera = new THREE.PerspectiveCamera(58, innerWidth / innerHeight, 0.1, 140);
   private readonly scene = new THREE.Scene();
@@ -92,6 +94,7 @@ export class HouseView {
   private readonly pointerNdc = new THREE.Vector2();
   private readonly arcadePointerDown = (event: PointerEvent): void => {
     if (event.button !== 0 || !this.predictedPlayer) return;
+    this.renderer.domElement.focus({ preventScroll: true });
     const bounds = this.renderer.domElement.getBoundingClientRect();
     this.pointerNdc.set(
       ((event.clientX - bounds.left) / bounds.width) * 2 - 1,
@@ -124,6 +127,7 @@ export class HouseView {
     root.querySelector<HTMLButtonElement>('#house-leave-button')!.addEventListener('click', () => callbacks.leave());
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    this.renderer.domElement.tabIndex = 0;
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     this.renderer.setSize(innerWidth, innerHeight);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -145,6 +149,7 @@ export class HouseView {
     this.snapshot = null;
     this.predictedPlayer = null;
     this.cameraInitialized = false;
+    this.avatarCamera.reset();
     this.ghostActive = false;
     this.ghostRig.group.visible = false;
     this.ghostRig.label.style.display = 'none';
@@ -161,6 +166,7 @@ export class HouseView {
     this.snapshot = null;
     this.predictedPlayer = null;
     this.cameraInitialized = false;
+    this.avatarCamera.reset();
     this.ghostActive = false;
     this.ghostRig.group.visible = false;
     this.ghostRig.label.style.display = 'none';
@@ -259,6 +265,15 @@ export class HouseView {
     const count = snapshot.players.length;
     const cardSuffix = this.localHasAccessCard ? ' · 🪪 Access Card' : '';
     this.countEl.textContent = `${count} ${count === 1 ? 'player' : 'players'} inside${cardSuffix}`;
+  }
+
+  get avatarOrbitAvailable(): boolean {
+    return this.predictedPlayer !== null && this.arcadeCameraSaved === null && this.arcadeCameraTransition === null;
+  }
+
+  private updateCameraFacing(facing: number, delta: number): void {
+    if (!this.cameraInitialized) this.avatarCamera.initialize(facing);
+    if (this.avatarOrbitAvailable) this.cameraFacing = this.avatarCamera.updateHeading(facing, delta);
   }
 
   move(forward: number, turn: number, delta: number): { x: number; z: number; facing: number; moving: boolean; stoodUp?: boolean } | null {
@@ -565,15 +580,7 @@ export class HouseView {
     const focus = this.predictedPlayer;
     if (focus) {
       const dt = Math.min(delta, 0.1);
-      if (!this.cameraInitialized) {
-        this.cameraFacing = focus.facing;
-      } else {
-        const turnDelta = Math.atan2(
-          Math.sin(focus.facing - this.cameraFacing),
-          Math.cos(focus.facing - this.cameraFacing),
-        );
-        this.cameraFacing += turnDelta * (1 - Math.exp(-12 * dt));
-      }
+      this.updateCameraFacing(focus.facing, dt);
       const maxDist = 5.2;
       const target = resolveHouseCameraTarget(
         focus.x,
@@ -865,6 +872,7 @@ export class HouseView {
 
   private applyCosmetics(avatar: HouseAvatar): void {
     const equipped = avatar.equipped;
+    applyCharacterShirt(avatar.character.root, avatar.color, equipped.body);
     avatar.strawHat.visible = equipped.head === 'straw-hat';
     this.syncAccessory(avatar, 'head', avatar.strawHat.visible ? null : equipped.head ?? null);
     this.syncAccessory(avatar, 'body', equipped.body ?? null);

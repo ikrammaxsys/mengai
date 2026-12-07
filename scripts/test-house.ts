@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { Group } from 'three';
+import { AvatarCameraController } from '../client/src/avatarCameraController.js';
 import { Rooms } from '../server/src/rooms.js';
 import { updateHouseGhost } from '../server/src/houseGhost.js';
 import { createPlayerCharacter } from '../client/src/characterModel.js';
@@ -104,8 +105,27 @@ assert.equal(vest?.parent, avatar.character.root);
 assert.equal(avatar.accessories.head?.model.parent, avatar.character.root);
 officeView['applyCosmetics'](avatar);
 assert.equal(avatar.accessories.body?.model, vest);
+avatar.equipped = { head: 'coral-beanie', body: 'classic-tuxedo' };
+officeView['applyCosmetics'](avatar);
+assert.equal(vest?.parent, null);
+const tuxedo = avatar.accessories.body?.model;
+assert.equal(tuxedo?.parent, avatar.character.root);
+assert.equal(avatar.character.bodyMaterial.color.getHexString(), '20242b');
+assert.equal(avatar.character.root.getObjectByName('player-collar')?.visible, false);
+avatar.equipped = { head: 'coral-beanie', body: 'baju-melayu' };
+officeView['applyCosmetics'](avatar);
+assert.equal(tuxedo?.parent, null);
+const bajuMelayu = avatar.accessories.body?.model;
+assert.ok(bajuMelayu?.getObjectByName('baju-melayu-samping'));
+assert.equal(bajuMelayu?.parent, avatar.character.root);
+assert.equal(avatar.character.bodyMaterial.color.getHexString(), '236b55');
+assert.equal(avatar.character.root.getObjectByName('player-collar')?.visible, false);
 avatar.equipped = { head: 'straw-hat' };
 officeView['applyCosmetics'](avatar);
+assert.equal(tuxedo?.parent, null);
+assert.equal(bajuMelayu?.parent, null);
+assert.equal(avatar.character.bodyMaterial.color.getHexString(), '4cb89b');
+assert.equal(avatar.character.root.getObjectByName('player-collar')?.visible, true);
 assert.equal(vest?.parent, null);
 assert.equal(avatar.accessories.head, undefined);
 assert.equal(avatar.strawHat.visible, true);
@@ -164,3 +184,46 @@ officeView['applyCosmetics'](avatar);
 assert.equal(talisman?.parent, null);
 assert.equal(avatar.accessories.held, undefined);
 console.log('Tangkal office model and multiplayer ghost protection checks passed.');
+
+// Exercise the office's actual camera heading update without WebGL.
+const cameraView: HouseView = Object.create(HouseView.prototype);
+Object.assign(cameraView, {
+  avatarCamera: new AvatarCameraController(), cameraInitialized: false, cameraFacing: 0,
+  predictedPlayer: { x: 0, z: 0, facing: 0, moving: false },
+  arcadeCameraSaved: null, arcadeCameraTransition: null,
+});
+const advanceOfficeCamera = (frames: number, facing = 0) => {
+  for (let frame = 0; frame < frames; frame++) {
+    cameraView['updateCameraFacing'](facing, 1 / 60);
+    Object.assign(cameraView, { cameraInitialized: true });
+  }
+};
+assert.equal(cameraView.avatarOrbitAvailable, true);
+advanceOfficeCamera(1);
+cameraView.avatarCamera.press(-1);
+cameraView.avatarCamera.release(-1);
+advanceOfficeCamera(60);
+assert.ok(Math.abs(cameraView['cameraFacing'] - Math.PI / 4) < 0.01, 'Left bracket rotates the office camera 45 degrees');
+cameraView.avatarCamera.press(1);
+cameraView.avatarCamera.release(1);
+advanceOfficeCamera(60);
+assert.ok(Math.abs(cameraView['cameraFacing']) < 0.01, 'Right bracket rotates back');
+cameraView.avatarCamera.press(1);
+advanceOfficeCamera(45);
+assert.ok(cameraView['cameraFacing'] < -Math.PI / 4, 'Holding continues rotating inside the office');
+cameraView.avatarCamera.release(1);
+const releasedHeading = cameraView['cameraFacing'];
+advanceOfficeCamera(30);
+assert.equal(cameraView['cameraFacing'], releasedHeading, 'Release stops continuous rotation');
+cameraView.avatarCamera.reset();
+advanceOfficeCamera(60, 0.3);
+assert.ok(Math.abs(cameraView['cameraFacing'] - 0.3) < 0.01, 'Backslash restores following the player');
+Object.assign(cameraView, { arcadeCameraSaved: {} });
+assert.equal(cameraView.avatarOrbitAvailable, false, 'Arcade screens disable office orbit');
+const beforeArcade = cameraView['cameraFacing'];
+cameraView.avatarCamera.press(-1);
+advanceOfficeCamera(60);
+assert.equal(cameraView['cameraFacing'], beforeArcade, 'Arcade camera heading is preserved');
+Object.assign(cameraView, { arcadeCameraSaved: null, arcadeCameraTransition: {} });
+assert.equal(cameraView.avatarOrbitAvailable, false, 'Arcade transitions also disable orbit');
+console.log('Office camera checks passed: left/right steps, hold, release, reset and arcade suspension.');

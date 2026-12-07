@@ -245,8 +245,8 @@ const touchControls = new TouchControls(appRoot, input, {
   onRelease: (action) => handleTouchActionRelease(action),
   onOrbit: (direction) => {
     if (!canOrbitCamera()) return;
-    if (direction === 0) scene.avatarCamera.reset();
-    else scene.avatarCamera.step(direction);
+    if (direction === 0) activeOrbitCamera().reset();
+    else activeOrbitCamera().step(direction);
   },
 });
 let network: Network;
@@ -485,16 +485,27 @@ const forcedWeather = (() => {
 })();
 const fishingRadius = FISH_CONFIG.pond.waterRadius + FISH_CONFIG.pond.edgeRange;
 type WhatsNewItem = { tier: 'highlight' | 'also'; icon: string; title: string; description: string; tone?: 'arena' | 'voice' | 'backpack' | 'jukebox' | 'catch' | 'progress' | 'theater' };
-const whatsNewVersion = '1.2.3'; // Bump when shipping a new What's New update.
-const whatsNewReleaseDate = 'Nov 2026';
+const whatsNewVersion = '1.2.4'; // Bump when shipping a new What's New update.
+const whatsNewReleaseDate = '4–7 Dec 2026';
 const whatsNewSeenKey = 'mengai:whats-new:last-seen-version';
 let whatsNewReturnFocus: HTMLElement | null = null;
 const whatsNewItems: WhatsNewItem[] = [
-  { tier: 'highlight', tone: 'backpack', icon: '🎨', title: 'Paint at the easel', description: 'Create artwork with mouse or touch, then save and browse your paintings in your Backpack.' },
-  { tier: 'highlight', icon: '🎳', title: 'Bowling at Mengai Lanes', description: 'Play solo or invite up to three players from your room for a five-row game.' },
-  { tier: 'highlight', tone: 'theater', icon: '📺', title: 'Share the screen at Theater', description: 'Present your screen to the whole room and watch together.' },
-  { tier: 'highlight', tone: 'arena', icon: '🐊', title: 'Upgraded Crocodile', description: 'The arena boss is tougher, faster, and more dangerous than before.' },
-  { tier: 'highlight', tone: 'catch', icon: '🐠', title: 'New fish species', description: 'Discover the massive Ikan Bulan and legendary Ikan Naga.' },
+  { tier: 'highlight', tone: 'backpack', icon: '🤵', title: 'Classic Tuxedo', description: 'Dress up with a black jacket, white shirt, bow tie and pocket square. Available in the shop for 250 coins.' },
+  { tier: 'highlight', tone: 'progress', icon: '👕', title: 'Baju Melayu', description: 'Wear an emerald-green tunic with gold buttons and a patterned gold samping. Available in the shop for 250 coins.' },
+  { tier: 'highlight', tone: 'catch', icon: '🦑', title: 'Legendary Sotong Gergasi', description: 'Catch a 200–500 kg giant squid with its own 3D model. Hook odds are 0.7% with a normal or Fiberglass Rod, or 1% with an equipped Golden Rod.' },
+  { tier: 'also', icon: '🪑', title: 'Camping Chair', description: 'Buy the green folding chair for 250 coins, equip it in Wardrobe, then choose Sit in chair. Other players can see your chosen chair.' },
+  { tier: 'also', icon: '🐉', title: 'Ikan Naga gets a new look', description: 'The legendary fish now has a silver ribbon-shaped oarfish body, a red dorsal fin and long red streamers.' },
+  { tier: 'also', icon: '🎵', title: 'Jukebox keyboard shortcuts', description: 'With the jukebox focused, use F1 for Search, F2 for In-app music and F3 for Up next.' },
+  { tier: 'also', icon: '⏱️', title: 'Crocodile fight timer', description: 'Track elapsed time during the arena battle and see your fight time on the victory screen.' },
+  { tier: 'also', icon: '🕹️', title: 'Office arcade update', description: 'The camera moves into the office monitor for arcade play, with updated controls and leaderboards. Escape returns you to your previous camera view.' },
+  { tier: 'also', icon: '👻', title: 'Office Ghost Hunt', description: 'Watch out for a roaming ghost during office hunts, with its movement shared across the room.' },
+  { tier: 'also', icon: '💡', title: 'Office lighting', description: 'Updated indoor lighting brings a fresh look to the office.' },
+  { tier: 'also', icon: '🙂', title: 'Classic avatar restored', description: 'The original character appearance is back, while keeping the riding animation fix.' },
+  { tier: 'also', icon: '🎨', title: 'Paint at the easel', description: 'Create artwork with mouse or touch, then save and browse your paintings in your Backpack.' },
+  { tier: 'also', icon: '🎳', title: 'Bowling at Mengai Lanes', description: 'Play solo or invite up to three players from your room for a five-row game.' },
+  { tier: 'also', icon: '📺', title: 'Share the screen at Theater', description: 'Present your screen to the whole room and watch together.' },
+  { tier: 'also', icon: '🐊', title: 'Upgraded Crocodile', description: 'The arena boss is tougher, faster, and more dangerous than before.' },
+  { tier: 'also', icon: '🐠', title: 'New fish species', description: 'Discover the massive Ikan Bulan and legendary Ikan Naga.' },
   { tier: 'also', icon: '🎙️', title: 'Proximity voice', description: 'Talk with nearby fishers as you explore.' },
   { tier: 'also', icon: '🎵', title: 'Shared jukebox', description: 'Search songs and play them together around the island.' },
   { tier: 'also', icon: '✨', title: 'Smoother pond UX', description: 'Clearer prompts, stronger focus states, and easier keyboard controls.' },
@@ -795,6 +806,7 @@ function enterHouseMap(snapshot: HouseSnapshot): void {
   lastHouseMoveAt = 0;
   appRoot.classList.add('in-house');
   houseOverlay.querySelector<HTMLElement>('.house-hud')!.append(economyHud);
+  cancelCameraOrbit();
   houseView.enter(snapshot, selfId);
 }
 
@@ -3552,8 +3564,17 @@ document.addEventListener('pointerlockchange', () => {
 document.addEventListener('pointerlockerror', () => showToast('Mouse look could not be enabled. Use A/D to turn.'));
 
 const keyNames: Record<string, string> = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', ' ': 'space' };
+function activeOrbitCamera() {
+  return houseMode ? houseView.avatarCamera : scene.avatarCamera;
+}
+
+function cancelCameraOrbit(): void {
+  scene.avatarCamera.cancel();
+  houseView.avatarCamera.cancel();
+}
+
 function canOrbitCamera(): boolean {
-  return joined && !isPageHidden && !arenaMode && !bowlingMode.isActive && !reelGame && scene.avatarOrbitAvailable
+  return joined && !isPageHidden && !arenaMode && !bowlingMode.isActive && !reelGame && (houseMode ? houseView.avatarOrbitAvailable : scene.avatarOrbitAvailable)
     && !theater.isFocused && !theater.isMenuOpen && !jukebox.isOpen && !paintingController.isActive() && !isPhotoboothMode
     && !openSidePanel && !hud.classList.contains('dock-open')
     && [shopModal, settingsPanel, voicePanel, expandedMap, whatsNew].every((panel) => panel.classList.contains('hidden'))
@@ -3562,14 +3583,15 @@ function canOrbitCamera(): boolean {
 }
 
 function hasOrbitKeyboardFocus(): boolean {
-  return document.activeElement === gameCanvas || document.activeElement === document.body;
+  return document.activeElement === gameCanvas || document.activeElement === document.body
+    || (houseMode && document.activeElement === houseView.renderer.domElement);
 }
 
 gameCanvas.addEventListener('wheel', (event) => {
   if (event.ctrlKey || event.metaKey || !canOrbitCamera()) return;
   event.preventDefault();
   const units = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? innerHeight : 1;
-  scene.avatarCamera.scroll(event.deltaY * units);
+  activeOrbitCamera().scroll(event.deltaY * units);
 }, { passive: false });
 
 window.addEventListener('keydown', (event) => {
@@ -3611,8 +3633,8 @@ window.addEventListener('keydown', (event) => {
       || !hasOrbitKeyboardFocus() || !canOrbitCamera()) return;
     event.preventDefault();
     if (!event.repeat) {
-      if (event.code === 'Backslash') scene.avatarCamera.reset();
-      else scene.avatarCamera.press(event.code === 'BracketLeft' ? -1 : 1);
+      if (event.code === 'Backslash') activeOrbitCamera().reset();
+      else activeOrbitCamera().press(event.code === 'BracketLeft' ? -1 : 1);
     }
     return;
   }
@@ -3955,9 +3977,9 @@ window.addEventListener('keydown', (event) => {
   keys.add(key);
 });
 window.addEventListener('keyup', (event) => {
-  if ((event.code === 'BracketLeft' || event.code === 'BracketRight') && scene.avatarCamera.isHeld) {
-    if (hasOrbitKeyboardFocus() && canOrbitCamera()) scene.avatarCamera.release(event.code === 'BracketLeft' ? -1 : 1);
-    else scene.avatarCamera.cancel();
+  if ((event.code === 'BracketLeft' || event.code === 'BracketRight') && activeOrbitCamera().isHeld) {
+    if (hasOrbitKeyboardFocus() && canOrbitCamera()) activeOrbitCamera().release(event.code === 'BracketLeft' ? -1 : 1);
+    else cancelCameraOrbit();
   }
   if (jukebox.isOpen) return;
   if (bowlingMode.handleKeyUp(event)) return;
@@ -3974,10 +3996,10 @@ window.addEventListener('keyup', (event) => {
   keys.delete(key);
 });
 window.addEventListener('focusin', () => {
-  if (!hasOrbitKeyboardFocus()) scene.avatarCamera.cancel();
+  if (!hasOrbitKeyboardFocus()) cancelCameraOrbit();
 });
 window.addEventListener('blur', () => {
-  scene.avatarCamera.cancel();
+  cancelCameraOrbit();
   if (voice.isPushToTalk) void voice.setPushToTalkHeld(false);
   bowlingMode.handleBlur();
   const wasMoving = hasForwardInput();
@@ -3989,7 +4011,7 @@ window.addEventListener('blur', () => {
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    scene.avatarCamera.cancel();
+    cancelCameraOrbit();
     isPageHidden = true;
     bowlingMode.handleBlur();
     const wasMoving = hasForwardInput();
@@ -4025,7 +4047,7 @@ function animate(now: number): void {
     mouseTurnRemaining = Math.max(-1.2, Math.min(1.2, mouseTurnRemaining - look.x * 0.02));
   }
   const inBowling = bowlingMode.isActive;
-  if (scene.avatarCamera.isHeld && (!hasOrbitKeyboardFocus() || !canOrbitCamera())) scene.avatarCamera.cancel();
+  if (activeOrbitCamera().isHeld && (!hasOrbitKeyboardFocus() || !canOrbitCamera())) cancelCameraOrbit();
   const ferrisRiding = scene.isFerrisRiding;
   if (ferrisRiding !== lastFerrisRiding) {
     playFerrisDing(ferrisRiding);
@@ -4096,7 +4118,7 @@ function animate(now: number): void {
     } else if (stickTurn !== 0) mouseTurnRemaining = 0;
     const position = scene.getPosition();
     const facing = scene.localFacing();
-    const cameraHeading = scene.avatarOrbitAvailable ? scene.avatarCamera.movementHeading : null;
+    const cameraHeading = scene.avatarOrbitAvailable ? activeOrbitCamera().movementHeading : null;
     if (forward !== 0 && turn === 0 && cameraHeading !== null && delta > 0) {
       const turnBudget = MOVEMENT_RULES.turnSpeedRadians * delta;
       const headingError = shortestAngleDelta(facing, cameraHeading);

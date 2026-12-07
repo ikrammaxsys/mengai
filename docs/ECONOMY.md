@@ -8,6 +8,12 @@ In the Sell tab, select your catches and use **Review sale** to get a server quo
 
 Shop thumbnails are generated lazily from gameplay models and cached for the browser session. The preview tools share one renderer and draw on interaction.
 
+The **Classic Tuxedo** is a body item in the Formal collection, priced at **250 coins** with no scrap or unlock requirements. Its black jacket and sleeves, white shirt, satin lapels, bow tie and pocket square appear in the pond, office and wardrobe preview. Equipping it preserves headwear and trousers; removing it restores the player's original shirt color.
+
+The **Baju Melayu** is a body item in the Traditional collection for **250 coins**, with no scrap or unlock requirements. It has an emerald-green tunic and sleeves, a standing collar, five gold buttons and a patterned gold samping. It uses the same pond, office and wardrobe equipment flow and preserves existing headwear and trousers.
+
+The **Camping Chair** costs **250 coins** with no scrap or unlock requirements. It has green fabric, a folding metal frame, backrest and armrests. Buy it, equip it in the chair slot in Wardrobe, then choose **Sit in chair**. The selected chair appears to other players; moving stands you up. Switching equipped chairs updates the model while seated.
+
 **Tangkal Halau Hantu** costs **50 scrap and 0 coins** at Pondside Shop. Buy it once, then equip it under **Wardrobe > Held items** to use it. While equipped, the office ghost moves and chases players as usual but cannot catch you; other players remain vulnerable. It is reusable, persists across reconnects, and replaces the umbrella in the held slot. Unequipping it removes protection immediately. The talisman appears in the pond, office and shop previews.
 
 ## Configuration

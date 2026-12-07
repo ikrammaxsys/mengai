@@ -1779,9 +1779,10 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'shop_toggle_chair') {
-      if (!player.chairSeated && (player.shop.equipped.chair !== 'fishing-chair' || player.fishing !== 'idle'
+      const chair = SHOP_CONFIG.items.find((item) => item.id === player.shop.equipped.chair && item.slot === 'chair');
+      if (!player.chairSeated && (!chair || !player.shop.ownedItems.includes(chair.id) || player.fishing !== 'idle'
         || player.carryingStoneId || player.seatedSeatId || player.ferrisSeatIndex !== null || player.bowlingInstanceId || player.arenaInstanceId || player.inPhotobooth)) {
-        send(socket, { type: 'shop_error', message: 'Equip the fishing chair and stand on clear ground to sit.' });
+        send(socket, { type: 'shop_error', message: 'Equip a chair and stand on clear ground to sit.' });
         return;
       }
       player.chairSeated = !player.chairSeated;

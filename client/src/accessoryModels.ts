@@ -390,7 +390,93 @@ function placeOnTorso(mesh: THREE.Object3D, y: number, theta: number, offset: nu
   mesh.rotation.y = theta;
 }
 
+const tuxedoGeometries = {
+  jacket: buildCurvedPanel({ y0: 0.5, y1: 1.2, thetaStart: 0, thetaEnd: Math.PI * 2, offsetIn: 0.008, offsetOut: 0.018, uSegments: 32, vSegments: 12 }),
+  shirt: buildCurvedPanel({ y0: 0.69, y1: 1.2, thetaStart: (v) => -0.13 - v * 0.19, thetaEnd: (v) => 0.13 + v * 0.19, offsetIn: 0.02, offsetOut: 0.025, vSegments: 10 }),
+  leftLapel: buildCurvedPanel({ y0: 0.76, y1: 1.2, thetaStart: (v) => -0.12 - v * 0.53, thetaEnd: (v) => -0.09 - v * 0.25, offsetIn: 0.027, offsetOut: 0.036, vSegments: 10 }),
+  rightLapel: buildCurvedPanel({ y0: 0.76, y1: 1.2, thetaStart: (v) => 0.09 + v * 0.25, thetaEnd: (v) => 0.12 + v * 0.53, offsetIn: 0.027, offsetOut: 0.036, vSegments: 10 }),
+  bowWing: new THREE.ConeGeometry(0.047, 0.075, 4),
+  knot: new THREE.SphereGeometry(0.026, 10, 8),
+  button: new THREE.SphereGeometry(0.012, 8, 6),
+  pocketSquare: buildCurvedPanel({ y0: 0.98, y1: 1.025, thetaStart: 0.43, thetaEnd: 0.65, offsetIn: 0.021, offsetOut: 0.029 }),
+};
+
+function createTuxedo(): THREE.Group {
+  const root = new THREE.Group();
+  const jacket = new THREE.MeshStandardMaterial({ color: '#20242b', roughness: 0.76 });
+  const satin = new THREE.MeshStandardMaterial({ color: '#414752', roughness: 0.36 });
+  const white = new THREE.MeshStandardMaterial({ color: '#fff8e9', roughness: 0.8 });
+  const black = new THREE.MeshStandardMaterial({ color: '#11151b', roughness: 0.5 });
+  addVestMesh(root, tuxedoGeometries.jacket, jacket);
+  addVestMesh(root, tuxedoGeometries.shirt, white);
+  addVestMesh(root, tuxedoGeometries.leftLapel, satin);
+  addVestMesh(root, tuxedoGeometries.rightLapel, satin);
+  addVestMesh(root, tuxedoGeometries.pocketSquare, white);
+  for (const side of [-1, 1]) {
+    const wing = addVestMesh(root, tuxedoGeometries.bowWing, black);
+    wing.position.set(side * 0.035, 1.16, torsoRadius(1.16) + 0.06);
+    wing.rotation.z = side * Math.PI / 2;
+    wing.rotation.x = Math.PI / 4;
+    wing.name = 'tuxedo-bow-wing';
+  }
+  const knot = addVestMesh(root, tuxedoGeometries.knot, black);
+  placeOnTorso(knot, 1.16, 0, 0.06);
+  for (const y of [1.055, 0.96, 0.865]) {
+    const button = addVestMesh(root, tuxedoGeometries.button, black);
+    placeOnTorso(button, y, 0, 0.038);
+  }
+  return root;
+}
+
+const bajuMelayuGeometries = {
+  tunic: buildCurvedPanel({ y0: 0.48, y1: 1.2, thetaStart: 0, thetaEnd: Math.PI * 2, offsetIn: 0.008, offsetOut: 0.018, uSegments: 32, vSegments: 12 }),
+  collar: new THREE.CylinderGeometry(0.394, 0.414, 0.09, 24, 1, true),
+  placket: buildCurvedPanel({ y0: 0.91, y1: 1.2, thetaStart: -0.045, thetaEnd: 0.045, offsetIn: 0.022, offsetOut: 0.028 }),
+  button: new THREE.SphereGeometry(0.013, 8, 6),
+  samping: new THREE.CylinderGeometry(0.425, 0.44, 0.26, 32, 1, true),
+  border: new THREE.CylinderGeometry(0.441, 0.442, 0.018, 32, 1, true),
+  diamond: new THREE.OctahedronGeometry(0.022),
+};
+
+function createBajuMelayu(): THREE.Group {
+  const root = new THREE.Group();
+  const green = new THREE.MeshStandardMaterial({ color: '#236b55', roughness: 0.78, side: THREE.DoubleSide });
+  const deepGreen = new THREE.MeshStandardMaterial({ color: '#18503e', roughness: 0.8 });
+  const songket = new THREE.MeshStandardMaterial({ color: '#9a7437', roughness: 0.8, side: THREE.DoubleSide });
+  const gold = new THREE.MeshStandardMaterial({ color: '#e3c278', roughness: 0.48, metalness: 0.25, side: THREE.DoubleSide });
+  addVestMesh(root, bajuMelayuGeometries.tunic, green);
+  addVestMesh(root, bajuMelayuGeometries.placket, deepGreen);
+  const collar = addVestMesh(root, bajuMelayuGeometries.collar, green);
+  collar.position.y = 1.2;
+  collar.name = 'baju-melayu-collar';
+  for (const y of [1.205, 1.15, 1.095, 1.04, 0.985]) {
+    const button = addVestMesh(root, bajuMelayuGeometries.button, gold);
+    placeOnTorso(button, y, 0, 0.043);
+    button.name = 'baju-melayu-button';
+  }
+  const samping = addVestMesh(root, bajuMelayuGeometries.samping, songket);
+  samping.position.y = 0.565;
+  samping.name = 'baju-melayu-samping';
+  for (const y of [0.444, 0.686]) {
+    const border = addVestMesh(root, bajuMelayuGeometries.border, gold);
+    border.position.y = y;
+    if (y > 0.6) border.scale.set(0.967, 1, 0.967);
+  }
+  for (let index = 0; index < 20; index++) {
+    const theta = index * Math.PI / 10;
+    for (const [y, radius] of [[0.51, 0.438], [0.615, 0.432]] as const) {
+      const motif = addVestMesh(root, bajuMelayuGeometries.diamond, gold);
+      motif.position.set(Math.sin(theta) * radius, y, Math.cos(theta) * radius);
+      motif.rotation.y = theta;
+      motif.scale.set(0.7, 1, 0.25);
+    }
+  }
+  return root;
+}
+
 export function createBodyAccessory(id: string): THREE.Group | null {
+  if (id === 'baju-melayu') return createBajuMelayu();
+  if (id === 'classic-tuxedo') return createTuxedo();
   if (id !== 'fishing-vest') return null;
 
   const root = new THREE.Group();

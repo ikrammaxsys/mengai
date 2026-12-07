@@ -15,7 +15,7 @@ import { standardMaterial } from './visualMaterials';
 import { createTerrainGeometry, createTerrainMaterial } from './terrain';
 import { createPondGeometry, createPondMaterial } from './water';
 import { createRockGeometry, createRockInstances, createVegetation, type Vegetation } from './vegetation';
-import { animatePlayerCharacter, createPlayerCharacter, type CharacterRig } from './characterModel';
+import { animatePlayerCharacter, applyCharacterShirt, createPlayerCharacter, type CharacterRig } from './characterModel';
 import { OptionalPostProcessing } from './postProcessing';
 import { StylizedSky } from './sky';
 import type { WeatherSnapshot } from '../../shared/weatherConfig';
@@ -30,6 +30,7 @@ import { VISUAL_THEME } from '../../shared/visualTheme';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SHOP_SLOTS, type ShopItem } from '../../shared/shop';
 import { createBodyAccessory, createHeadAccessory, createHeldAccessory } from './accessoryModels';
+import { createShopChair } from './chairModels';
 import { createTransportModel } from './transportModels';
 import type { TransportSpec, TransportState } from '../../shared/transport';
 import { TransportAudio } from './transportAudio';
@@ -2013,6 +2014,7 @@ export class GameScene {
 
   private applyCosmetics(avatar: Avatar): void {
     const equipped = avatar.equipped;
+    applyCharacterShirt(avatar.character.root, avatar.color, equipped.body);
     const isLeader = this.leaderboardLeader !== '' && avatar.label.dataset.name?.toLocaleLowerCase() === this.leaderboardLeader;
     avatar.hat.visible = equipped.head === 'straw-hat' && !isLeader && (!avatar.local || !this.firstPersonView);
     const previous = this.headAccessories.get(avatar);
@@ -2095,22 +2097,20 @@ export class GameScene {
     (avatar.bobber.material as THREE.MeshStandardMaterial).color.set(equipped.bobber === 'gold-bobber' ? '#e3bd45' : '#f2745d');
     this.updateCrocodileRobeAppearance();
     if (avatar.umbrellaModel) avatar.umbrellaModel.visible = equipped.held === 'umbrella';
+    if (avatar.chairModel && avatar.chairModel.userData.shopItemId !== equipped.chair) {
+      avatar.chairModel.removeFromParent();
+      this.disposeAccessoryMaterials(avatar.chairModel);
+      avatar.chairModel = null;
+    }
     if (!avatar.chairModel && avatar.chairSeated) {
-      const chair = this.createShopChair();
-      chair.position.set(0, 0, -0.12);
-      avatar.group.add(chair);
-      avatar.chairModel = chair;
-    } else if (avatar.chairModel) avatar.chairModel.visible = avatar.chairSeated;
-  }
-
-  private createShopChair(): THREE.Group {
-    const chair = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 0.65), new THREE.MeshStandardMaterial({ color: '#8d6747' }));
-    seat.position.y = 0.42;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.7, 0.12), new THREE.MeshStandardMaterial({ color: '#8d6747' }));
-    back.position.set(0, 0.75, -0.32);
-    chair.add(seat, back);
-    return chair;
+      const chair = createShopChair(equipped.chair);
+      if (chair) {
+        chair.position.set(0, 0, -0.12);
+        avatar.group.add(chair);
+        avatar.chairModel = chair;
+      }
+    }
+    if (avatar.chairModel) avatar.chairModel.visible = avatar.chairSeated;
   }
 
   private cloneShopPart(object: THREE.Object3D): THREE.Object3D {
@@ -2127,7 +2127,7 @@ export class GameScene {
 
   shopProductModel(item: ShopItem): THREE.Group | null {
     if (item.transport) return this.transportPreview(item, 0, false);
-    if (item.slot === 'chair') return this.createShopChair();
+    if (item.slot === 'chair') return createShopChair(item.id);
     if (item.slot === 'head' && item.id !== 'straw-hat') return createHeadAccessory(item.id);
     if (item.slot === 'body') return createBodyAccessory(item.id);
     if (item.id === 'tangkal-halau-hantu') return createHeldAccessory(item.id);
@@ -2181,6 +2181,7 @@ export class GameScene {
       if (cap) model.add(cap);
     }
     const bodyId = item?.slot === 'body' ? item.id : equipped.body;
+    applyCharacterShirt(characterClone, avatar.color, bodyId);
     const bodyAccessory = bodyId ? createBodyAccessory(bodyId) : null;
     if (bodyAccessory) characterClone.add(bodyAccessory);
     const heldId = item?.slot === 'held' ? item.id : equipped.held;
@@ -2194,8 +2195,8 @@ export class GameScene {
       rod.position.set(0.38, 0.44, 0.25);
       this.tintShopRod(rod, avatar.rodBlankMesh, rodId);
     }
-    if (item?.slot === 'chair' || equipped.chair === 'fishing-chair') {
-      const chair = this.createShopChair();
+    const chair = createShopChair(item?.slot === 'chair' ? item.id : equipped.chair);
+    if (chair) {
       chair.position.set(-0.63, 0, -0.32);
       model.add(chair);
     }

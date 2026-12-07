@@ -54,6 +54,7 @@ export function createPlayerCharacter(color: string): CharacterRig {
   const root = new THREE.Group();
   const bodyMaterial = standardMaterial(color, { roughness: 0.78 });
   const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+  body.name = 'player-shirt';
   body.position.y = 0.83;
   body.castShadow = true;
   body.receiveShadow = true;
@@ -64,6 +65,7 @@ export function createPlayerCharacter(color: string): CharacterRig {
     standardMaterial('#f1d49a', { roughness: 0.72 }),
   );
   collar.rotation.x = Math.PI / 2;
+  collar.name = 'player-collar';
   collar.position.y = 1.13;
   root.add(collar);
 
@@ -112,6 +114,7 @@ export function createPlayerCharacter(color: string): CharacterRig {
     const pivot = new THREE.Group();
     pivot.position.set(side * 0.37, 1.08, 0.015);
     const upperArm = new THREE.Mesh(limbGeometry, bodyMaterial);
+    upperArm.name = 'player-sleeve';
     upperArm.position.y = -0.19;
     upperArm.castShadow = true;
     pivot.add(upperArm);
@@ -148,6 +151,17 @@ export function createPlayerCharacter(color: string): CharacterRig {
   }
 
   return { root, body, bodyMaterial, head, hat, arms, legs, walkBlend: 0 };
+}
+
+export function applyCharacterShirt(root: THREE.Object3D, color: string, bodyId: string | null | undefined): void {
+  const shirtColor = bodyId === 'classic-tuxedo' ? '#20242b' : bodyId === 'baju-melayu' ? '#236b55' : color;
+  root.traverse((part) => {
+    if (part.name === 'player-collar') part.visible = bodyId !== 'classic-tuxedo' && bodyId !== 'baju-melayu';
+    if ((part.name === 'player-shirt' || part.name === 'player-sleeve')
+      && part instanceof THREE.Mesh && part.material instanceof THREE.MeshStandardMaterial) {
+      part.material.color.set(shirtColor);
+    }
+  });
 }
 
 export function animatePlayerCharacter(
