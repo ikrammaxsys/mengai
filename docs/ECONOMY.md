@@ -8,6 +8,8 @@ In the Sell tab, select your catches and use **Review sale** to get a server quo
 
 Shop thumbnails are generated lazily from gameplay models and cached for the browser session. The preview tools share one renderer and draw on interaction.
 
+**Tangkal Halau Hantu** costs **50 scrap and 0 coins** at Pondside Shop. Buy it once, then equip it under **Wardrobe > Held items** to use it. While equipped, the office ghost moves and chases players as usual but cannot catch you; other players remain vulnerable. It is reusable, persists across reconnects, and replaces the umbrella in the held slot. Unequipping it removes protection immediately. The talisman appears in the pond, office and shop previews.
+
 ## Configuration
 
 The server validates `server/config/shop-config.json` on startup. Set `SHOP_CONFIG_FILE` to select an external configuration. An existing `server/data/shop-config.json` remains the fallback for older deployments with that file. Review it before rolling out the new catalogue. `ECONOMY_TIME_ZONE` defaults to `Asia/Kuala_Lumpur`. The committed tiers pay 100% for the first 20 fish, 50% for the next 20, and 25% thereafter. The default Buaya Trophy payout is 500 coins. A sold trophy still counts toward the Buaya Cap unlock.

@@ -357,7 +357,7 @@ export class JsonGameDataStore implements PersistentGameDataStore {
     shop.ownedItems.push(itemId);
     if (!shop.firstPurchase) shop.firstPurchase = true;
     if (shop.pinnedItem === itemId) shop.pinnedItem = null;
-    recordTransaction(shop, 'purchase', itemId, 1, -item.price, shop.scrap - previousScrap);
+    recordTransaction(shop, 'purchase', itemId, 1, 0 - item.price, shop.scrap - previousScrap);
     player.shop = shop;
     return { ok: true, shop, items: [...player.inventory] };
   }

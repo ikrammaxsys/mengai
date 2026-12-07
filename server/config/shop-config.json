@@ -19,6 +19,7 @@
     { "id": "fiberglass-rod", "name": "Fiberglass Rod", "slot": "rodSkin", "price": 140, "scrap": 2, "prerequisite": null, "requiredFish": null },
     { "id": "golden-rod", "name": "Golden Rod", "slot": "rodSkin", "price": 450, "scrap": 5, "prerequisite": "fiberglass-rod", "requiredFish": { "species": "golden-koi", "count": 1 } },
     { "id": "gold-bobber", "name": "Gold Bobber", "slot": "bobber", "price": 90, "scrap": 1, "prerequisite": null, "requiredFish": null },
+    { "id": "tangkal-halau-hantu", "name": "Tangkal Halau Hantu", "slot": "held", "price": 0, "scrap": 50, "prerequisite": null, "requiredFish": null, "collection": "Protection", "description": "A reusable talisman. Equip it in Held items to stop the office ghost from catching you. Protection lasts while equipped; replaces your umbrella.", "rarity": "rare" },
     { "id": "umbrella", "name": "Rain Umbrella", "slot": "held", "price": 120, "scrap": 2, "prerequisite": null, "requiredFish": null },
     { "id": "fishing-chair", "name": "Fishing Chair", "slot": "chair", "price": 180, "scrap": 3, "prerequisite": null, "requiredFish": null },
     { "id": "tide-bucket-hat", "name": "Tide Bucket Hat", "slot": "head", "price": 110, "scrap": 0, "prerequisite": null, "requiredFish": null, "collection": "Fisherman", "description": "A blue canvas brim for long afternoons at the pond.", "rarity": "uncommon" },

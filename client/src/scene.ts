@@ -29,7 +29,7 @@ import type { SavedPainting } from '../../shared/painting';
 import { VISUAL_THEME } from '../../shared/visualTheme';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { SHOP_SLOTS, type ShopItem } from '../../shared/shop';
-import { createBodyAccessory, createHeadAccessory } from './accessoryModels';
+import { createBodyAccessory, createHeadAccessory, createHeldAccessory } from './accessoryModels';
 import { createTransportModel } from './transportModels';
 import type { TransportSpec, TransportState } from '../../shared/transport';
 import { TransportAudio } from './transportAudio';
@@ -103,6 +103,7 @@ export class GameScene {
   private readonly shopRoot = new THREE.Group();
   private readonly foliageClock = { value: 0 };
   private readonly headAccessories = new WeakMap<Avatar, { id: string; model: THREE.Group }>();
+  private readonly heldAccessories = new WeakMap<Avatar, { id: string; model: THREE.Group }>();
   private readonly bodyAccessories = new WeakMap<Avatar, { id: string; model: THREE.Group }>();
   private readonly avatarFeatureGeometry = new THREE.SphereGeometry(1, 10, 7);
   private readonly avatarSkin = new THREE.MeshStandardMaterial({ color: '#f2c7a5', roughness: 0.88 });
@@ -1868,6 +1869,8 @@ export class GameScene {
     for (const avatar of this.avatars.values()) {
       const isTopSlayer = highestCount > 0 && avatar.crocodilesSlain === highestCount;
       avatar.crocodileRobe.visible = isTopSlayer && (!avatar.local || !this.firstPersonView);
+      const heldAccessory = this.heldAccessories.get(avatar);
+      if (heldAccessory) heldAccessory.model.visible = !avatar.local || !this.firstPersonView;
       const bodyAccessory = this.bodyAccessories.get(avatar);
       if (bodyAccessory) bodyAccessory.model.visible = !avatar.crocodileRobe.visible;
     }
@@ -2027,6 +2030,19 @@ export class GameScene {
         this.headAccessories.set(avatar, { id: equipped.head, model: accessory });
       }
     }
+    const previousHeld = this.heldAccessories.get(avatar);
+    if (previousHeld?.id !== equipped.held) {
+      if (previousHeld) {
+        previousHeld.model.removeFromParent();
+        this.disposeAccessoryMaterials(previousHeld.model);
+        this.heldAccessories.delete(avatar);
+      }
+      const held = equipped.held ? createHeldAccessory(equipped.held) : null;
+      if (equipped.held && held) {
+        avatar.hat.parent?.add(held);
+        this.heldAccessories.set(avatar, { id: equipped.held, model: held });
+      }
+    }
     const previousBody = this.bodyAccessories.get(avatar);
     if (previousBody?.id !== equipped.body) {
       if (previousBody) {
@@ -2114,6 +2130,7 @@ export class GameScene {
     if (item.slot === 'chair') return this.createShopChair();
     if (item.slot === 'head' && item.id !== 'straw-hat') return createHeadAccessory(item.id);
     if (item.slot === 'body') return createBodyAccessory(item.id);
+    if (item.id === 'tangkal-halau-hantu') return createHeldAccessory(item.id);
     const avatar = this.avatars.get(this.localId);
     if (!avatar) return null;
     const model = new THREE.Group();
@@ -2166,7 +2183,10 @@ export class GameScene {
     const bodyId = item?.slot === 'body' ? item.id : equipped.body;
     const bodyAccessory = bodyId ? createBodyAccessory(bodyId) : null;
     if (bodyAccessory) characterClone.add(bodyAccessory);
-    if ((item?.slot === 'held' || equipped.held) && avatar.umbrellaModel) copy(avatar.umbrellaModel);
+    const heldId = item?.slot === 'held' ? item.id : equipped.held;
+    if (heldId === 'umbrella' && avatar.umbrellaModel) copy(avatar.umbrellaModel);
+    const heldAccessory = heldId ? createHeldAccessory(heldId) : null;
+    if (heldAccessory) model.add(heldAccessory);
     const rodId = item?.slot === 'rodSkin' ? item.id : equipped.rodSkin;
     if (rodId) {
       const rod = copy(avatar.rod);
@@ -2562,6 +2582,9 @@ export class GameScene {
       const headAccessory = this.headAccessories.get(avatar);
       if (headAccessory) this.disposeAccessoryMaterials(headAccessory.model);
       this.headAccessories.delete(avatar);
+      const heldAccessory = this.heldAccessories.get(avatar);
+      if (heldAccessory) this.disposeAccessoryMaterials(heldAccessory.model);
+      this.heldAccessories.delete(avatar);
       const bodyAccessory = this.bodyAccessories.get(avatar);
       if (bodyAccessory) this.disposeAccessoryMaterials(bodyAccessory.model);
       this.bodyAccessories.delete(avatar);

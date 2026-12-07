@@ -490,3 +490,20 @@ export function createHeadAccessory(id: string): THREE.Group | null {
   }
   return root;
 }
+
+const talismanPlate = new THREE.BoxGeometry(0.23, 0.34, 0.055);
+const talismanSeal = new THREE.TorusGeometry(0.065, 0.014, 6, 12);
+const talismanCord = new THREE.TorusGeometry(0.05, 0.012, 6, 12);
+const talismanTassel = new THREE.ConeGeometry(0.045, 0.14, 6);
+
+export function createHeldAccessory(id: string): THREE.Group | null {
+  if (id !== 'tangkal-halau-hantu') return null;
+  const root = new THREE.Group();
+  root.name = 'tangkal-halau-hantu';
+  root.position.set(-0.48, 0.8, 0.28);
+  piece(root, talismanPlate, '#e8c76b', 0, 0, 0);
+  piece(root, talismanSeal, '#a83232', 0, 0.025, 0.035);
+  piece(root, talismanCord, '#a83232', 0, 0.2, 0);
+  piece(root, talismanTassel, '#a83232', 0, -0.22, 0);
+  return root;
+}

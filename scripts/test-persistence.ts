@@ -111,6 +111,31 @@ try {
   assert.equal(purchase.shop.coins, coins - hat.price);
   assert.equal((await economy.buyItem('pond', 'River', hat.id)).ok, false);
   assert.equal((await economy.equipItem('pond', 'River', 'head', hat.id)).ok, true);
+  const tangkal = SHOP_CONFIG.items.find((item) => item.id === 'tangkal-halau-hantu')!;
+  assert.ok(tangkal);
+  assert.equal(tangkal.price, 0);
+  assert.equal(tangkal.scrap, 50);
+  assert.equal((await economy.equipItem('pond', 'River', 'held', tangkal.id)).ok, false);
+  assert.equal((await economy.buyItem('pond', 'River', tangkal.id)).ok, false, 'Insufficient scrap');
+  // Recycle real junk through the same sale flow as gameplay.
+  for (let index = 0; index < 49; index++) {
+    const catchId = 'tangkal-scrap-' + index;
+    await economy.recordCatch('pond', 'River', { ...catches[1], id: catchId, species: 'kasut-lama' },
+      { ...records[1], catchId, species: 'kasut-lama', kind: 'junk' });
+  }
+  await economy.sellFish('pond', 'River', 'kasut-lama', 'all');
+  assert.equal(wallet().scrap, 50);
+  const beforeTangkalCoins = wallet().coins;
+  const beforeTangkalBody = wallet().equipped.body;
+  const tangkalPurchase = await economy.buyItem('pond', 'River', tangkal.id);
+  assert.equal(tangkalPurchase.ok, true);
+  assert.equal(wallet().scrap, 0, 'Exactly 50 scrap is spent');
+  assert.equal(wallet().coins, beforeTangkalCoins, 'No coins are charged');
+  assert.equal((await economy.buyItem('pond', 'River', tangkal.id)).ok, false);
+  assert.equal((await economy.equipItem('pond', 'River', 'head', tangkal.id)).ok, false);
+  assert.equal((await economy.equipItem('pond', 'River', 'held', tangkal.id)).ok, true);
+  assert.equal(wallet().equipped.held, tangkal.id);
+  assert.equal(wallet().equipped.body, beforeTangkalBody, 'Other slots are preserved');
   const restoredEconomy = new JsonGameDataStore(economyPath);
   await restoredEconomy.load();
   assert.deepEqual(restoredEconomy.playerEconomy('pond', 'River'), wallet());

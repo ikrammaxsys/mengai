@@ -18,7 +18,7 @@ import {
 } from '../../shared/houseConfig';
 import { buildHouseMap, type HouseMapRig } from './houseMap';
 import { animatePlayerCharacter, createPlayerCharacter, type CharacterRig } from './characterModel';
-import { createBodyAccessory, createHeadAccessory } from './accessoryModels';
+import { createBodyAccessory, createHeadAccessory, createHeldAccessory } from './accessoryModels';
 import { createContactShadow } from './lighting';
 
 const ARCADE_SCREEN_FILL = 0.72;
@@ -33,7 +33,7 @@ interface HouseAvatar {
   character: CharacterRig;
   color: string;
   strawHat: THREE.Group;
-  accessories: Partial<Record<'head' | 'body', { id: string; model: THREE.Group }>>;
+  accessories: Partial<Record<'head' | 'body' | 'held', { id: string; model: THREE.Group }>>;
   equipped: Record<string, string | null>;
   label: HTMLElement;
   targetX: number;
@@ -250,6 +250,7 @@ export class HouseView {
       if (activeIds.has(id)) continue;
       this.removeAccessory(avatar, 'head');
       this.removeAccessory(avatar, 'body');
+      this.removeAccessory(avatar, 'held');
       this.scene.remove(avatar.group);
       avatar.label.remove();
       this.avatars.delete(id);
@@ -837,7 +838,7 @@ export class HouseView {
     return root;
   }
 
-  private removeAccessory(avatar: HouseAvatar, slot: 'head' | 'body'): void {
+  private removeAccessory(avatar: HouseAvatar, slot: 'head' | 'body' | 'held'): void {
     const accessory = avatar.accessories[slot];
     if (!accessory) return;
     accessory.model.removeFromParent();
@@ -851,11 +852,11 @@ export class HouseView {
     delete avatar.accessories[slot];
   }
 
-  private syncAccessory(avatar: HouseAvatar, slot: 'head' | 'body', id: string | null): void {
+  private syncAccessory(avatar: HouseAvatar, slot: 'head' | 'body' | 'held', id: string | null): void {
     if ((avatar.accessories[slot]?.id ?? null) === id) return;
     this.removeAccessory(avatar, slot);
     if (!id) return;
-    const model = slot === 'head' ? createHeadAccessory(id) : createBodyAccessory(id);
+    const model = slot === 'head' ? createHeadAccessory(id) : slot === 'held' ? createHeldAccessory(id) : createBodyAccessory(id);
     if (model) {
       avatar.character.root.add(model);
       avatar.accessories[slot] = { id, model };
@@ -867,6 +868,7 @@ export class HouseView {
     avatar.strawHat.visible = equipped.head === 'straw-hat';
     this.syncAccessory(avatar, 'head', avatar.strawHat.visible ? null : equipped.head ?? null);
     this.syncAccessory(avatar, 'body', equipped.body ?? null);
+    this.syncAccessory(avatar, 'held', equipped.held === 'tangkal-halau-hantu' ? equipped.held : null);
   }
 
   private createAvatar(player: HousePlayerSnapshot): HouseAvatar {
@@ -910,6 +912,7 @@ export class HouseView {
     for (const avatar of this.avatars.values()) {
       this.removeAccessory(avatar, 'head');
       this.removeAccessory(avatar, 'body');
+      this.removeAccessory(avatar, 'held');
       this.scene.remove(avatar.group);
       avatar.label.remove();
     }
