@@ -72,6 +72,8 @@ Walk to the jukebox near the island's eastern edge and press **J**. Search resul
 
 In the office, walk up to the Center Hall TV and press **J** or tap **Open Jukebox**. The TV uses the same room queue as the outdoor jukebox, and audio fades with distance from the TV while you’re indoors.
 
+While the jukebox modal has keyboard focus, press **F1** for Search, **F2** for In-app music, or **F3** for Up next. **F1** also focuses the search box. The tabs remain clickable on desktop and touch screens.
+
 Your equipped headwear and Fishing Vest stay visible when you enter the office.
 
 World/audio tuning is in `shared/worldConfig.ts` (`jukebox` position, interaction, full-volume, and hearing radii), `shared/houseConfig.ts` (office TV position and interaction radius), and `client/src/jukebox.ts` (`JUKEBOX_AUDIO`: maximum local volume, smoothing time, and drift correction threshold). To test synchronization, start `npm run dev`, join the same room in two browser tabs with different names, walk to the outdoor jukebox in one tab and the office TV in the other, search and add a short song in one tab, then press **Enable playback** in each tab if prompted. Move away in one tab to confirm its jukebox volume fades independently.

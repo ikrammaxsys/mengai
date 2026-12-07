@@ -161,6 +161,17 @@ export class Jukebox {
     this.libraryTab.addEventListener('click', () => this.selectTab('library'));
     this.queueTab.addEventListener('click', () => this.selectTab('queue'));
     this.modal.addEventListener('keydown', (event) => {
+      if (!this.isOpen) return;
+      if (!event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+        const selected = event.key === 'F1' ? 'search' : event.key === 'F2' ? 'library' : event.key === 'F3' ? 'queue' : null;
+        if (selected) {
+          event.preventDefault();
+          this.selectTab(selected);
+          const focusTarget = selected === 'search' ? this.searchInput : selected === 'library' ? this.libraryTab : this.queueTab;
+          focusTarget.focus({ preventScroll: true });
+          return;
+        }
+      }
       if (event.key !== 'Tab') return;
       const focusable = [...this.modal.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')]
         .filter((element) => !element.classList.contains('hidden'));
