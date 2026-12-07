@@ -11,7 +11,7 @@
   "transportCooldownMs": 3500,
   "baseValues": {
     "bluegill": 12, "rainbow-trout": 22, "largemouth-bass": 34, "common-carp": 46,
-    "golden-koi": 125, "todak": 58, "buntal": 24, "pari": 38, "ikan-bulan": 75, "ikan-naga": 180
+    "golden-koi": 125, "todak": 58, "buntal": 24, "pari": 38, "ikan-bulan": 75, "ikan-naga": 180, "sotong-gergasi": 250
   },
   "items": [
     { "id": "straw-hat", "name": "Straw Hat", "slot": "head", "price": 60, "scrap": 0, "prerequisite": null, "requiredFish": null },

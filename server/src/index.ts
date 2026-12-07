@@ -3240,7 +3240,7 @@ setInterval(() => {
         if (cooldownUntil <= now) dragonCatchCooldowns.delete(player.id);
         const excludedSpecies = cooldownUntil > now ? ['ikan-naga'] as const : [];
         const rollCandidate = (quick: boolean) => {
-          const result = rollSpecies(depthRadius, { pityMisses: player.pityMisses, lastSpecies: player.lastSpecies }, quick, Math.random(), room.weather.type, excludedSpecies);
+          const result = rollSpecies(depthRadius, { pityMisses: player.pityMisses, lastSpecies: player.lastSpecies }, quick, Math.random(), room.weather.type, excludedSpecies, player.shop.equipped.rodSkin);
           return { species: result.species.id, weightKg: rollWeight(result.species), probabilities: result.probabilities, zone: result.zone };
         };
         // Both reaction-adjusted outcomes are sampled now; the server picks

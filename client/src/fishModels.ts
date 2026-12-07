@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FISH_CONFIG, type FishSpeciesId } from '../../shared/fishConfig';
+import { createGiantSquidModel } from './giantSquidModel';
 
 const fishById = new Map(FISH_CONFIG.species.map((fish) => [fish.id, fish]));
 
@@ -37,7 +38,9 @@ export function createFishModel(speciesId: FishSpeciesId, weightKg: number): THR
   const factor = speciesId === 'ikan-bulan' ? Math.min(1.4, rawFactor) : rawFactor;
   fish.scale.setScalar(factor);
 
-  if (speciesId === 'kasut-lama') {
+  if (speciesId === 'sotong-gergasi') {
+    fish.add(createGiantSquidModel());
+  } else if (speciesId === 'kasut-lama') {
     const sole = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.14, 0.5), mat('#b19a75'));
     sole.position.set(0.04, -0.3, 0); sole.castShadow = true; fish.add(sole);
     addSphere(fish, '#70533d', [0.12, -0.13, 0], [0.67, 0.31, 0.29], 7);
@@ -203,7 +206,7 @@ export function createFishModel(speciesId: FishSpeciesId, weightKg: number): THR
   }
 
   // Shared eye placement keeps the fish readable in the popup and tiny leaderboard previews.
-  if (speciesId !== 'kasut-lama' && speciesId !== 'ikan-bulan' && speciesId !== 'ikan-naga') {
+  if (speciesId !== 'kasut-lama' && speciesId !== 'ikan-bulan' && speciesId !== 'ikan-naga' && speciesId !== 'sotong-gergasi') {
     addSphere(fish, '#fff9e9', [0.42, 0.11, 0.175], [0.075, 0.075, 0.04], 7);
     addSphere(fish, '#1d302c', [0.445, 0.11, 0.21], [0.032, 0.038, 0.02], 6);
   }

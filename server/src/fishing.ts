@@ -30,13 +30,14 @@ export function getWeightedTable(
   quickReaction: boolean,
   weatherType: WeatherType = 'clear',
   excludedSpecies: readonly FishSpeciesId[] = [],
+  equippedRod: string | null = null,
 ): RollResult['probabilities'] & { zone: RollResult['zone'] } {
   const fraction = depthRadius / FISH_CONFIG.pond.waterRadius;
   const zone: RollResult['zone'] = fraction <= FISH_CONFIG.depth.deepRadiusFraction ? 'deep'
     : fraction >= FISH_CONFIG.depth.shallowStartFraction ? 'shallow' : 'middle';
   const pity = Math.min(state.pityMisses * FISH_CONFIG.modifiers.pityIncreasePerMiss, FISH_CONFIG.modifiers.pityMaximum);
   const adjusted = FISH_CONFIG.species.map((fish) => {
-    let weight = excludedSpecies.includes(fish.id) ? 0 : fish.baseWeight * WEATHER_CONFIG.states[weatherType].fishing.speciesAffinity[fish.id];
+    let weight = fish.id === 'sotong-gergasi' || excludedSpecies.includes(fish.id) ? 0 : fish.baseWeight * WEATHER_CONFIG.states[weatherType].fishing.speciesAffinity[fish.id];
     if (zone === 'shallow') {
       weight *= fish.depthGroup === 'common' ? FISH_CONFIG.depth.shallowCommonMultiplier
         : fish.depthGroup === 'rare' ? FISH_CONFIG.depth.shallowRareMultiplier : 1;
@@ -50,7 +51,11 @@ export function getWeightedTable(
     return { fish, weight };
   });
   const total = adjusted.reduce((sum, entry) => sum + entry.weight, 0);
-  const probabilities = Object.fromEntries(adjusted.map(({ fish, weight }) => [fish.id, weight / total])) as Record<FishSpeciesId, number>;
+  const squidOdds = excludedSpecies.includes('sotong-gergasi') ? 0
+    : equippedRod === 'golden-rod' ? FISH_CONFIG.giantSquidOdds.golden : FISH_CONFIG.giantSquidOdds.normal;
+  const probabilities = Object.fromEntries(adjusted.map(({ fish, weight }) => [fish.id,
+    fish.id === 'sotong-gergasi' ? squidOdds : weight / total * (1 - squidOdds),
+  ])) as Record<FishSpeciesId, number>;
   return Object.assign(probabilities, { zone });
 }
 
@@ -61,8 +66,9 @@ export function rollSpecies(
   uniformRoll = Math.random(),
   weatherType: WeatherType = 'clear',
   excludedSpecies: readonly FishSpeciesId[] = [],
+  equippedRod: string | null = null,
 ): RollResult {
-  const table = getWeightedTable(depthRadius, state, quickReaction, weatherType, excludedSpecies);
+  const table = getWeightedTable(depthRadius, state, quickReaction, weatherType, excludedSpecies, equippedRod);
   let threshold = uniformRoll;
   let selected = FISH_CONFIG.species[FISH_CONFIG.species.length - 1];
   for (const fish of FISH_CONFIG.species) {

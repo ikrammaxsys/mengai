@@ -26,6 +26,10 @@ Run `npm run dev` on the host computer, then open the **Network** URL printed by
 Run the WebSocket integration smoke test with `npm test`.
 Run a 1,000-catch distribution and pity check with `npm run simulate:fishing`.
 
+The pond includes **Sotong Gergasi**, a super-rare legendary giant squid weighing **200–500 kg**. Its chance per hooked catch is **0.7% with a normal or Fiberglass Rod** and **1% with an equipped Golden Rod**, enforced by the server. Weather, depth, reaction, pity, and variety do not change these fixed odds; they continue to adjust the relative odds of other species within the remaining probability. It uses the existing legendary reel difficulty and catch celebrations. Its shop base value is 250 coins, adjusted by weight and daily sale tiers.
+
+Sotong Gergasi's catch, backpack, and leaderboard previews share a horizontal coral-red 3D model with a pointed mantle, broad peach fins, large eyes, spotted skin, eight arms, and two long tentacles with pale suckers.
+
 The Vite client runs on port `5173`; the WebSocket, room-list API, and voice-token endpoint run privately on port `3002`. Vite proxies same-origin `/ws` upgrades and `/api` and `/voice-token` requests to the local server, so a single public tunnel is enough. LiveKit signaling/media traffic connects directly from the browser to `LIVEKIT_URL`.
 
 ### Share the dev app with ngrok
