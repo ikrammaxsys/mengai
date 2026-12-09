@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CatchEntry } from './network';
 import { FISH_CONFIG } from '../../shared/fishConfig';
-import { createFishModel } from './fishModels';
+import { animateFishModel, createFishModel } from './fishModels';
 
 export class FishViewer {
   private renderer?: THREE.WebGLRenderer;
@@ -84,6 +84,7 @@ export class FishViewer {
 
   private animate = (): void => {
     if (!this.renderer || !this.scene || !this.camera || !this.fish) return;
+    animateFishModel(this.fish, performance.now());
     if (!this.dragging) this.fish.rotation.y += 0.006;
     this.renderer.render(this.scene, this.camera);
     this.frame = requestAnimationFrame(this.animate);
