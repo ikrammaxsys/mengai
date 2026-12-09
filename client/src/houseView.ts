@@ -1,3 +1,4 @@
+import { createStrawHat } from './strawHatModel';
 import * as THREE from 'three';
 import { AvatarCameraController } from './avatarCameraController';
 import { FLAPPY_COMPUTER } from '../../shared/flappyBird';
@@ -829,22 +830,6 @@ export class HouseView {
     return { group, shroud, light, label };
   }
 
-  private createStrawHat(): THREE.Group {
-    const root = new THREE.Group();
-    const strawMat = new THREE.MeshStandardMaterial({ color: '#d9b866', roughness: 0.92, flatShading: true });
-    const bandMat = new THREE.MeshStandardMaterial({ color: '#a63a3a', roughness: 0.8, flatShading: true });
-    const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.57, 0.035, 12), strawMat);
-    brim.position.y = 0.03;
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 0.17, 10), strawMat);
-    crown.position.y = 0.12;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.225, 0.245, 0.045, 10), bandMat);
-    band.position.y = 0.065;
-    root.add(brim, crown, band);
-    root.position.set(0, 1.72, 0.04);
-    root.visible = false;
-    return root;
-  }
-
   private removeAccessory(avatar: HouseAvatar, slot: 'head' | 'body' | 'held'): void {
     const accessory = avatar.accessories[slot];
     if (!accessory) return;
@@ -884,7 +869,8 @@ export class HouseView {
     if (player.playerId === this.localPlayerId && this.localAvatarHidden) group.visible = false;
     const character = createPlayerCharacter(player.color);
     character.hat.visible = false;
-    const strawHat = this.createStrawHat();
+    const strawHat = createStrawHat().root;
+    strawHat.visible = false;
     character.root.add(strawHat);
     group.add(character.root);
     group.add(createContactShadow());

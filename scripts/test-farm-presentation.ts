@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import { Box3 } from 'three';
+import { farmActionPresentation, labelOverlaps } from '../client/src/farmPresentation';
+import { createCropModel } from '../client/src/cropModels';
+import { CROPS } from '../shared/cropConfig';
+import { createFarmPlots, newFarmingPlayer } from '../shared/farmingConfig';
+import type { FarmPlot, FarmingState } from '../shared/farmingTypes';
+const plots=createFarmPlots(), plot=plots[0], now=100_000;
+const state:FarmingState={plots,player:{...newFarmingPlayer(),xp:350,seeds:{corn:3}},playerKey:'owner',coins:30,serverTime:now};
+const at={x:plot.x,z:plot.z};
+const show=(p:FarmPlot=plot)=>farmActionPresentation(p,state,'corn',at,now);
+assert.equal(show().label,'Prepare Soil');
+plot.state='tilled';assert.equal(show().label,'Plant Corn');
+state.player.seeds.corn=0;assert.equal(show().enabled,false);assert.equal(show().label,'No Seeds Available');state.player.seeds.corn=3;
+Object.assign(plot,{state:'planted',cropId:'corn',ownerPlayerKey:'owner',ownerName:'Farmer',plantedAt:now,firstWateredAt:null,harvestReadyAt:null});
+assert.equal(show().label,'Water Crop');assert.equal(show().enabled,true);
+plot.firstWateredAt=now-10_000;plot.harvestReadyAt=now+10_000;
+assert.equal(show().label,'Growing');assert.equal(show().enabled,false,'own watered crop must never offer watering');
+plot.ownerPlayerKey='neighbour';assert.equal(show().label,'Help Water');assert.equal(show().enabled,true);
+plot.helpers=[{playerKey:'owner',playerName:'Farmer',wateredAt:now}];assert.equal(show().label,'Already Helped');assert.equal(show().enabled,false);
+plot.helpers=[];plot.firstWateredBy='owner';assert.equal(show().enabled,false);plot.firstWateredBy='neighbour';
+plot.helpers=Array.from({length:3},(_,i)=>({playerKey:'helper'+i,playerName:'Helper',wateredAt:now}));assert.equal(show().label,'Helper Limit Reached');
+plot.harvestReadyAt=now;assert.equal(show().label,'Owned by Another Player');assert.equal(show().enabled,false);
+plot.ownerPlayerKey='owner';assert.equal(show().label,'Harvest Corn');assert.equal(show().enabled,true);
+assert.equal(farmActionPresentation(plot,state,'corn',{x:100,z:100},now).label,'Move Closer');
+const empty={...plots[1],state:'tilled' as const};
+for(let i=0;i<10;i++)Object.assign(plots[i],{cropId:'corn',ownerPlayerKey:'owner'});
+assert.equal(show(empty).label,'Crop Limit Reached');assert.equal(show(empty).enabled,false);
+assert.equal(labelOverlaps({left:0,top:0,width:76,height:28},{left:60,top:10,width:26,height:26}),true);
+assert.equal(labelOverlaps({left:0,top:0,width:76,height:28},{left:81,top:0,width:26,height:26}),false);
+assert.equal(createFarmPlots().length,100);assert.equal(new Set(createFarmPlots().map(p=>p.id)).size,100);
+for(const crop of CROPS)for(let stage=1;stage<=5;stage++){
+ const bounds=new Box3().setFromObject(createCropModel(crop.id,stage));
+ assert.ok(bounds.min.x>=-.5&&bounds.max.x<=.5&&bounds.min.z>=-.5&&bounds.max.z<=.5,`${crop.name} stage ${stage} remains in its tile`);
+}
+console.log('Farm presentation: action eligibility, ownership, helper limits, overlap bounds and all 50 crop-stage tile bounds passed.');

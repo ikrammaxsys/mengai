@@ -115,6 +115,8 @@ export interface Player {
   bowlingInstanceId: string | null;
   bowlingReturnPosition: { x: number; z: number } | null;
   bowlingBestScore: number;
+  inFarm?: boolean;
+  farmTool?: 'hoe' | 'seeds' | 'water' | 'harvest';
   inHouse: boolean;
   houseSeatId: string | null;
   hasHouseAccessCard: boolean;

@@ -1,5 +1,8 @@
+import { createFarmPlots, newFarmingPlayer } from '../../shared/farmingConfig.js';
+import type { FarmingPlayer, FarmingRoom, FarmResult } from '../../shared/farmingTypes.js';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { dirname, join, parse } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { CampfireCooking, CatchEntry, Room } from './types.js';
@@ -19,6 +22,8 @@ export interface PlayerFishData {
 }
 
 export interface PersistentGameDataStore {
+  farmingState(roomId: string, name: string): { room: FarmingRoom; player: FarmingPlayer };
+  farmingTransaction(roomId: string, name: string, change: (room: FarmingRoom, player: FarmingPlayer, shop: ShopPlayerData) => FarmResult): Promise<FarmResult>;
   flappyBoard(game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): import('../../shared/flappyBird.js').FlappyEntry[];
   flappyBest(room: string, name: string, game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): number;
   recordFlappy(room: string, name: string, score: number, game?: 'flappyBest' | 'spaceBest' | 'dinoBest'): Promise<{ best: number; coins: number }>;
@@ -47,6 +52,7 @@ export interface PersistentGameDataStore {
 }
 
 interface StoredPlayer {
+  farming?: FarmingPlayer;
   flappyBest?: number;
   spaceBest?: number;
   dinoBest?: number;
@@ -66,6 +72,7 @@ function recordTransaction(shop: ShopPlayerData, type: ShopTransaction['type'], 
 
 
 interface StoredRoom {
+  farming?: FarmingRoom;
   catches: CatchEntry[];
   players: Record<string, StoredPlayer>;
   campfireCooking: CampfireCooking | null;
@@ -505,6 +512,33 @@ export class JsonGameDataStore implements PersistentGameDataStore {
     return this.data.rooms[roomId] ??= { catches: [], players: {}, campfireCooking: null };
   }
 
+  farmingState(roomId: string, name: string): { room: FarmingRoom; player: FarmingPlayer } {
+    const room = this.room(roomId);
+    const player = room.players[normalizePlayerName(name)];
+    return structuredClone({ room: room.farming ?? { plots: createFarmPlots() }, player: player?.farming ?? newFarmingPlayer() });
+  }
+
+  farmingTransaction(roomId: string, name: string, change: (room: FarmingRoom, player: FarmingPlayer, shop: ShopPlayerData) => FarmResult): Promise<FarmResult> {
+    return this.enqueue(async () => {
+      const room = this.room(roomId);
+      const key = normalizePlayerName(name);
+      const player = room.players[key] ?? { inventory: [] };
+      const farming = structuredClone(room.farming ?? { plots: createFarmPlots() });
+      const draft = structuredClone(player);
+      draft.farming ??= newFarmingPlayer();
+      const shop = normalizeShopData(draft.shop);
+      draft.shop = shop;
+      const result = change(farming, draft.farming, shop);
+      if (!result.ok) return result;
+      const snapshot: StoredGameData = { ...this.data, rooms: { ...this.data.rooms, [roomId]: { ...room, farming, players: { ...room.players, [key]: draft } } } };
+      await this.writeData(snapshot);
+      room.farming = farming;
+      player.farming = draft.farming; player.shop = draft.shop;
+      room.players[key] = player;
+      return structuredClone(result);
+    });
+  }
+
   private updateEconomy<T>(roomId: string, playerName: string, change: (draft: StoredPlayer) => T): Promise<T> {
     return this.enqueue(async () => {
       const room = this.room(roomId);
@@ -568,7 +602,15 @@ export class JsonGameDataStore implements PersistentGameDataStore {
     try {
       await mkdir(dirname(filePath), { recursive: true });
       await writeFile(temporaryPath, payload, 'utf8');
-      await rename(temporaryPath, filePath);
+      for (let attempt = 0; ; attempt++) {
+        try { await rename(temporaryPath, filePath); break; }
+        catch (error) {
+          // Windows scanners can briefly lock the destination. Never delete the committed save.
+          const code = (error as NodeJS.ErrnoException).code;
+          if (process.platform !== 'win32' || !['EPERM', 'EBUSY', 'EACCES'].includes(code ?? '') || attempt >= 5) throw error;
+          await delay(25 * 2 ** attempt);
+        }
+      }
     } catch (error) {
       console.error(`[game-data] Could not save ${filePath}:`, error);
       throw error;

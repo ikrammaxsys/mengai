@@ -1,3 +1,4 @@
+import type { FarmSnapshot } from '../../shared/farmConfig';
 import type { FishKind, FishRarity, FishSpeciesId, ReelParameters } from '../../shared/fishConfig';
 import { FISH_CONFIG } from '../../shared/fishConfig';
 import type { WeatherSnapshot, WeatherType } from '../../shared/weatherConfig';
@@ -268,6 +269,10 @@ type Handlers = {
   monsterDied: () => void;
   playerDied: (respawnAt: number) => void;
   portalExited: (respawned: boolean) => void;
+  farmEntered: (farm: FarmSnapshot) => void;
+  farmingMessage: (message: Record<string, unknown>) => void;
+  farmState: (farm: FarmSnapshot, correction: boolean) => void;
+  farmExited: (position: { x: number; z: number; facing: number }) => void;
   houseEntered: (house: HouseSnapshot) => void;
   houseState: (house: HouseSnapshot) => void;
   houseExited: (position: { x: number; z: number; facing: number }, caughtByGhost?: boolean) => void;
@@ -457,6 +462,13 @@ export class Network {
         case 'monsterDied': this.handlers.monsterDied(); break;
         case 'playerDied': this.handlers.playerDied(Number(message.respawnAt)); break;
         case 'portalExit': this.handlers.portalExited(Boolean(message.respawned)); break;
+        case 'farmLivestockSnapshot': case 'farmLivestockAnimation':
+        case 'farmPlotSnapshot': case 'farmPlotUpdate': case 'farmPlayerProgress':
+        case 'farmActionResult': case 'farmActionAnimation': case 'farmNotification':
+          this.handlers.farmingMessage(message); break;
+        case 'farmEnter': this.handlers.farmEntered(message.farm as FarmSnapshot); break;
+        case 'farmState': this.handlers.farmState(message.farm as FarmSnapshot, message.correction === true); break;
+        case 'farmExit': this.handlers.farmExited(message.position as { x: number; z: number; facing: number }); break;
         case 'houseEnter': this.handlers.houseEntered(message.house as HouseSnapshot); break;
         case 'houseState': this.handlers.houseState(message.house as HouseSnapshot); break;
         case 'houseExit': this.handlers.houseExited((message.position as { x: number; z: number; facing: number }) ?? { x: 0, z: 0, facing: 0 }, Boolean(message.caughtByGhost)); break;
@@ -652,6 +664,10 @@ export class Network {
   arenaStoneAction(): void { this.send({ type: 'arenaStoneAction' }); }
   leaveArena(): void { this.send({ type: 'arenaLeave' }); }
   restartArena(): void { this.send({ type: 'arenaRestart' }); }
+  enterFarm(): void { this.send({ type: 'farmEnter' }); }
+  farmAction(request: import('../../shared/farmingTypes').FarmRequest): void { this.send(request); }
+  leaveFarm(): void { this.send({ type: 'farmExit' }); }
+  moveFarm(pose: { x: number; z: number; facing: number; moving: boolean }, tool?: import('./farmingUi').FarmTool): void { this.send({ type: 'farmMove', ...pose, tool }); }
   enterHouse(): void { this.send({ type: 'houseEnter' }); }
   moveHouse(x: number, z: number, facing: number, moving: boolean): void { this.send({ type: 'houseMove', x, z, facing, moving }); }
   sitHouseSeat(seatId: string): void { this.send({ type: 'houseSit', seatId }); }

@@ -7,7 +7,7 @@ export type ShopEquipped = Record<ShopSlot, string | null>;
 
 export interface ShopTransaction {
   id: string;
-  type: 'fish-sale' | 'scrap-recycle' | 'purchase' | 'trophy-award' | 'trophy-sale' | 'minigame-reward';
+  type: 'animal-sale' | 'crop-sale' | 'fish-sale' | 'scrap-recycle' | 'purchase' | 'trophy-award' | 'trophy-sale' | 'minigame-reward';
   itemId: string;
   quantity: number;
   coins: number;

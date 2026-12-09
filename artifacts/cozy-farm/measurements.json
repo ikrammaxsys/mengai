@@ -1,0 +1,17 @@
+{
+  "metrics": {
+    "quality": "low",
+    "frames": 120,
+    "medianMs": 16.69999999999891,
+    "p95Ms": 16.799999999999272,
+    "maxMs": 71.19999995231592,
+    "drawCalls": 200,
+    "triangles": 260762
+  },
+  "harvest": {
+    "responses": 20,
+    "maxHandlerMs": 5.399999976158142,
+    "maxFrameMs": 16.80000000000109,
+    "over100ms": 0
+  }
+}

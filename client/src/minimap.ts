@@ -1,3 +1,4 @@
+import { FARM_CONFIG } from '../../shared/farmConfig';
 import { FISH_CONFIG } from '../../shared/fishConfig';
 import { WORLD_CONFIG } from '../../shared/worldConfig';
 import { THEATER_SEATS } from '../../shared/theaterSeats';
@@ -142,6 +143,11 @@ export class Minimap {
     context.fillStyle = '#223b3c'; context.fillRect(bowling.x - 5, bowling.y - 3.5, 10, 7);
     context.strokeStyle = '#70e8df'; context.lineWidth = 1.5; context.strokeRect(bowling.x - 5, bowling.y - 3.5, 10, 7);
     context.beginPath(); context.arc(bowling.x, bowling.y, 1.8, 0, Math.PI * 2); context.fillStyle = '#f5f1e2'; context.fill();
+
+    const farm = point(FARM_CONFIG.entrance.x, FARM_CONFIG.entrance.z);
+    context.fillStyle = '#ad6545'; context.fillRect(farm.x - 4, farm.y - 3, 8, 6);
+    context.fillStyle = '#fff3ce'; context.font = 'bold 9px sans-serif'; context.textAlign = 'center';
+    context.fillText('Farm', farm.x, farm.y - 6);
 
     const house = point(WORLD_CONFIG.house.x, WORLD_CONFIG.house.z);
     context.fillStyle = '#f3e7cf'; context.fillRect(house.x - 4.5, house.y - 2.5, 9, 6);

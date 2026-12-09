@@ -1,3 +1,6 @@
+import { farmMovementKey } from './farmCamera';
+import { FarmView, createFarmGate } from './farmView';
+import { FARM_CONFIG, isNearFarmEntrance, type FarmSnapshot } from '../../shared/farmConfig';
 import './style.css';
 import { Network, type ArenaPartyState, type BigCatchEvent, type CatchEntry, type CatchResult, type CrocodileScore, type FastestSlayerRecord, type HeldFish, type InventoryItem, type PlayerSnapshot } from './network';
 import { GameScene } from './scene';
@@ -368,7 +371,7 @@ let selectedSpecies: FishSpeciesId | 'all' = 'all';
 let pendingReleaseId: string | null = null;
 let myHeldFish: HeldFish | null = null;
 let myHeldPainting: SavedPainting | null = null;
-let backpackCategory: 'fish' | 'paintings' = 'fish';
+let backpackCategory: 'fish' | 'paintings' | 'farming' = 'fish';
 const catchCache = new Map<string, CatchEntry>();
 const bigCatchQueue: BigCatchEvent[] = [];
 let activeBigCatch: BigCatchEvent | null = null;
@@ -381,6 +384,48 @@ let reconnectAttempt = 0;
 let reconnecting = false;
 let arenaMode = false;
 let houseMode = false;
+let farmMode = false;
+let lastFarmMoveAt = 0;
+const farmView = new FarmView(() => network.leaveFarm(), request => network.farmAction(request), () => {
+  backpackCategory = 'farming'; renderBackpack(); setBackpackOpen(true);
+}, () => music.currentVolume);
+const backpackFarmingTab = document.createElement('button');
+backpackFarmingTab.type = 'button'; backpackFarmingTab.className = 'backpack-tab'; backpackFarmingTab.textContent = 'Farming';
+backpackFarmingTab.addEventListener('click', () => { backpackCategory = 'farming'; renderBackpack(); });
+backpackPaintingsTab.after(backpackFarmingTab);
+const backpackFarmingContent = document.createElement('div');
+backpackFarmingContent.className = 'hidden'; backpackPanel.append(backpackFarmingContent);
+const farmGate = createFarmGate();
+farmGate.position.set(FARM_CONFIG.entrance.x, 0, FARM_CONFIG.entrance.z);
+scene.scene.add(farmGate);
+const farmPrompt = document.createElement('button');
+farmPrompt.className = 'farm-prompt hidden';
+farmPrompt.textContent = 'Enter Farm [E]';
+farmPrompt.addEventListener('click', () => network.enterFarm());
+appRoot.append(farmPrompt);
+
+function enterFarmMap(farm: FarmSnapshot): void {
+  farmMode = true;
+  keys.clear(); touchControls.releaseMovement(); cancelMouseTurn(); cancelCameraOrbit();
+  jukebox.close(); setChatOpen(false); setOpenSidePanel(null);
+  expandedMap.classList.add('hidden');
+  theater.setOccluded(true);
+  lastFarmMoveAt = 0;
+  farmPrompt.classList.add('hidden');
+  appRoot.classList.add('in-farm');
+  farmView.setFirstPerson(firstPersonView);
+  farmView.enter(farm, selfId);
+}
+
+function exitFarmMap(position?: { x: number; z: number; facing: number }): void {
+  farmMode = false;
+  keys.clear(); touchControls.releaseMovement(); cancelMouseTurn();
+  farmView.close();
+  appRoot.classList.remove('in-farm');
+  theater.setOccluded(false);
+  if (position) { scene.setLocalMotion(position.x, position.z, position.facing); gameCanvas.focus({ preventScroll: true }); }
+}
+
 let portalPromptDismissedUntilExit = false;
 let lastArenaMoveAt = 0;
 let lastHouseMoveAt = 0;
@@ -1011,6 +1056,7 @@ function togglePaintingMode(): void {
  * The primary touch button combines the ride shortcut with contextual interactions.
  */
 function performPrimaryAction(): void {
+  if (farmMode) { if (farmView.isNearExit()) network.leaveFarm(); else farmView.interact(); return; }
   if (transportContextAction()) return;
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (paintingController.isActive()) return;
@@ -1051,6 +1097,7 @@ function performPrimaryAction(): void {
   if (seatId && !scene.isSeatOccupied(seatId)) { network.sitAtSeat(seatId); return; }
   if (isNearFerris() && scene.ferrisBoardingReady) { network.boardFerrisWheel(); return; }
   if (isNearJukebox()) { openJukebox(); return; }
+  if (isNearFarmEntrance(scene.getPosition().x, scene.getPosition().z)) { network.enterFarm(); return; }
   if (isNearHouseDoor()) { network.enterHouse(); return; }
   if (isNearShop()) { openShop(); return; }
   if (isNearPhotobooth()) { enterPhotobooth(); return; }
@@ -1064,7 +1111,7 @@ function performSecondaryAction(): void {
   if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (reelGame) { reelGame.setHeld(true); return; }
-  if (arenaMode || houseMode || bowlingMode.isActive) return;
+  if (arenaMode || houseMode || farmMode || bowlingMode.isActive) return;
   const state = scene.fishingState();
   if (state === 'idle') {
     if (scene.carryingStoneId(selfId)) { showToast('Put the stone down first (Throw).'); return; }
@@ -1102,6 +1149,7 @@ let lastTouchLabelSync = 0;
 let qualityPreference: QualityPreference = mobileSettings.quality;
 
 function touchControlMode(): TouchUiMode {
+  if (farmMode) return 'house';
   if (arenaMode) return 'arena';
   if (houseMode) return 'house';
   if (bowlingMode.isActive) return 'bowling';
@@ -1109,6 +1157,8 @@ function touchControlMode(): TouchUiMode {
 }
 
 function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: string } {
+  if (farmMode) return { primary: farmView.isNearExit() ? 'Exit' : 'Farm', secondary: '' };
+  if (mode === 'world' && isNearFarmEntrance(scene.getPosition().x, scene.getPosition().z)) return { primary: 'Farm', secondary: '' };
   if (mode === 'bowling') return { primary: bowlingMode.isCharging ? 'Release' : 'Throw', secondary: '' };
   if (mode === 'arena') return { primary: arenaView.isNearExit() ? 'Leave' : 'Stone', secondary: '' };
   if (mode === 'house') {
@@ -1187,6 +1237,7 @@ function syncTouchUi(): void {
     appRoot.classList.toggle('touch-device', supported);
   }
   const blocked = paintingController.isActive() || isPhotoboothMode || jukebox.isOpen || theater.isFocused || theater.isMenuOpen
+    || (farmMode && farmView.farming.isModalOpen)
     || !shopModal.classList.contains('hidden')
     || !joinScreen.classList.contains('hidden')
     || !fishViewerRoot.classList.contains('hidden')
@@ -1224,6 +1275,7 @@ function syncTouchUi(): void {
 function applyQualityPreference(): void {
   const level = qualityPreference === 'auto' ? (coarsePointer ? 'medium' : 'high') : qualityPreference;
   scene.setQuality(level);
+  farmView.setQuality(level);
   arenaView.setQuality(level);
   bowlingMode.setQuality(level);
 }
@@ -1231,6 +1283,7 @@ function applyQualityPreference(): void {
 const performanceGovernor = new PerformanceGovernor(() => {
   if (qualityPreference !== 'auto' || scene.quality === 'low') return;
   scene.setQuality('low');
+  farmView.setQuality('low');
   arenaView.setQuality('low');
   bowlingMode.setQuality('low');
   showToast('Graphics lowered to keep the game smooth.');
@@ -1303,7 +1356,7 @@ if (!fullscreenSupported()) {
 }
 
 function sendLocalMovement(force = false): void {
-  if (!joined || typeof network === 'undefined') return;
+  if (!joined || farmMode || typeof network === 'undefined') return;
   if (roomPlayers.get(selfId)?.transport?.mounted) return;
   const position = scene.getPosition();
   const rotY = scene.localFacing();
@@ -1522,6 +1575,7 @@ function updateMusicControls(): void {
 function setViewMode(firstPerson: boolean): void {
   firstPersonView = firstPerson;
   scene.setFirstPersonView(firstPersonView);
+  farmView.setFirstPerson(firstPersonView);
   const action = firstPersonView ? 'Switch to third-person view' : 'Switch to first-person view';
   viewToggle.setAttribute('aria-label', `${action} (V)`);
   viewToggle.title = `${action} · V`;
@@ -1768,12 +1822,23 @@ function renderBackpack(): void {
   const junkCount = inventoryItems.length - fishCount;
   backpackSummary.textContent = `Backpack · ${fishCount} fish${junkCount ? ` · ${junkCount} junk` : ''} · ${savedPaintings.length} paintings`;
   if (trophyCount) backpackSummary.textContent += ` · ${trophyCount} Buaya ${trophyCount === 1 ? 'Trophy' : 'Trophies'}`;
+  // Farming sends several messages per action. Hidden inventory thumbnails must
+  // never be generated on the harvest/movement frame; refresh contents on open.
+  if (backpackPanel.classList.contains('hidden')) return;
   backpackFishTab.classList.toggle('active', backpackCategory === 'fish');
   backpackFishTab.setAttribute('aria-pressed', String(backpackCategory === 'fish'));
   backpackPaintingsTab.classList.toggle('active', backpackCategory === 'paintings');
   backpackPaintingsTab.setAttribute('aria-pressed', String(backpackCategory === 'paintings'));
   backpackFishContent.classList.toggle('hidden', backpackCategory !== 'fish');
   backpackPaintingList.classList.toggle('hidden', backpackCategory !== 'paintings');
+  backpackFarmingTab.classList.toggle('active', backpackCategory === 'farming');
+  backpackFarmingTab.setAttribute('aria-pressed', String(backpackCategory === 'farming'));
+  backpackFarmingContent.classList.toggle('hidden', backpackCategory !== 'farming');
+  if (backpackCategory === 'farming') {
+    backpackStats.textContent = 'Seeds · Harvested crops · Farming tools';
+    backpackFarmingContent.replaceChildren(farmView.farming.inventoryContent());
+    return;
+  }
   if (backpackCategory === 'paintings') {
     backpackStats.textContent = 'Saved on this server · View or hold your artwork.';
     renderSavedPaintings();
@@ -2661,7 +2726,7 @@ matchMedia('(max-width: 640px)').addEventListener('change', () => {
 });
 
 function renderShopHistory(wallet: ShopPlayerData, config: ShopConfig): void {
-  const typeNames = { 'fish-sale': 'Sale', 'scrap-recycle': 'Recycling', purchase: 'Purchase', 'trophy-award': 'Trophy earned', 'trophy-sale': 'Trophy sale', 'minigame-reward': 'Arcade reward' };
+  const typeNames = { 'animal-sale': 'Animal products', 'crop-sale': 'Produce sale', 'fish-sale': 'Sale', 'scrap-recycle': 'Recycling', purchase: 'Purchase', 'trophy-award': 'Trophy earned', 'trophy-sale': 'Trophy sale', 'minigame-reward': 'Arcade reward' };
   const filters = document.createElement('div');
   filters.className = 'shop-filters';
   filters.append(shopSelect('Filter transactions', [['all', 'All transactions'], ['purchase', 'Purchases'], ['sales', 'Sales'], ['scrap', 'Scrap transactions'], ['rides', 'Ride purchases']], historyFilter, (value) => {
@@ -2675,7 +2740,7 @@ function renderShopHistory(wallet: ShopPlayerData, config: ShopConfig): void {
   const entries = [...wallet.transactions].reverse().filter((entry) => {
     switch (historyFilter) {
       case 'purchase': return entry.type === 'purchase';
-      case 'sales': return entry.type === 'fish-sale' || entry.type === 'trophy-sale';
+      case 'sales': return entry.type === 'fish-sale' || entry.type === 'trophy-sale' || entry.type === 'crop-sale';
       case 'scrap': return entry.scrap !== 0 || entry.type === 'scrap-recycle';
       case 'rides': return entry.type === 'purchase' && Boolean(items.get(entry.itemId)?.transport);
       default: return true;
@@ -2701,7 +2766,8 @@ function renderShopHistory(wallet: ShopPlayerData, config: ShopConfig): void {
     icon.append(shopIcon(transaction.type === 'purchase' ? item?.transport ? 'transport' : 'shop' : 'sell'));
     const label = document.createElement('div');
     const name = document.createElement('strong');
-    name.textContent = (item?.name ?? fish?.name ?? (transaction.itemId === 'mixed-catches' ? 'Mixed catches' : 'Buaya Trophy')) + ' × ' + transaction.quantity;
+    const farmItem = transaction.itemId.startsWith('seed:') || transaction.itemId.startsWith('produce:') ? transaction.itemId.replace(':', ' · ') : null;
+    name.textContent = (item?.name ?? fish?.name ?? farmItem ?? (transaction.itemId === 'mixed-catches' ? 'Mixed catches' : 'Buaya Trophy')) + ' × ' + transaction.quantity;
     const time = document.createElement('time');
     time.dateTime = date.toISOString();
     time.textContent = typeNames[transaction.type] + ' · ' + date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
@@ -2815,6 +2881,7 @@ function setOpenSidePanel(panel: 'leaderboard' | 'backpack' | null): void {
   backpackToggle.setAttribute('aria-expanded', String(backpackOpen));
   leaderboardToggle.classList.toggle('active', leaderboardOpen);
   backpackToggle.classList.toggle('active', backpackOpen);
+  if (backpackOpen) renderBackpack();
 }
 
 function setBackpackOpen(open: boolean): void {
@@ -2992,6 +3059,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       arenaMode = false;
       appRoot.classList.remove('in-arena');
       arenaView.close();
+      if (farmMode) exitFarmMap();
       houseMode = false;
       appRoot.classList.remove('in-house');
       houseView.close();
@@ -3310,6 +3378,14 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     monsterDied: () => arenaView.monsterDied(),
     playerDied: () => arenaView.playerDied(),
     portalExited: (respawned) => exitCrocodileArena(respawned),
+    farmEntered: (farm) => enterFarmMap(farm),
+    farmingMessage: (message) => {
+      farmView.receiveFarming(message);
+      if (backpackCategory === 'farming' && !backpackPanel.classList.contains('hidden')
+        && (message.type === 'farmPlayerProgress' || message.type === 'farmPlotSnapshot')) renderBackpack();
+    },
+    farmState: (farm, correction) => { if (farmMode) farmView.receive(farm, correction); },
+    farmExited: (position) => exitFarmMap(position),
     houseEntered: (house) => enterHouseMap(house),
     houseState: (house) => houseView.receive(house),
     houseExited: (position, caughtByGhost) => exitHouseMap(position, caughtByGhost),
@@ -3339,6 +3415,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       bowlingMode.setNetwork(null);
       bowlingMode.clearSocial();
       appRoot.classList.remove('in-bowling');
+      if (farmMode) exitFarmMap();
       if (houseMode) exitHouseMap();
       currentArenaParty = null;
       incomingArenaInvites.clear();
@@ -3565,16 +3642,17 @@ document.addEventListener('pointerlockerror', () => showToast('Mouse look could 
 
 const keyNames: Record<string, string> = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', ' ': 'space' };
 function activeOrbitCamera() {
-  return houseMode ? houseView.avatarCamera : scene.avatarCamera;
+  return farmMode ? farmView.avatarCamera : houseMode ? houseView.avatarCamera : scene.avatarCamera;
 }
 
 function cancelCameraOrbit(): void {
   scene.avatarCamera.cancel();
   houseView.avatarCamera.cancel();
+  farmView.avatarCamera.cancel();
 }
 
 function canOrbitCamera(): boolean {
-  return joined && !isPageHidden && !arenaMode && !bowlingMode.isActive && !reelGame && (houseMode ? houseView.avatarOrbitAvailable : scene.avatarOrbitAvailable)
+  return joined && !isPageHidden && !arenaMode && !bowlingMode.isActive && !reelGame && (farmMode || (houseMode ? houseView.avatarOrbitAvailable : scene.avatarOrbitAvailable))
     && !theater.isFocused && !theater.isMenuOpen && !jukebox.isOpen && !paintingController.isActive() && !isPhotoboothMode
     && !openSidePanel && !hud.classList.contains('dock-open')
     && [shopModal, settingsPanel, voicePanel, expandedMap, whatsNew].every((panel) => panel.classList.contains('hidden'))
@@ -3584,7 +3662,8 @@ function canOrbitCamera(): boolean {
 
 function hasOrbitKeyboardFocus(): boolean {
   return document.activeElement === gameCanvas || document.activeElement === document.body
-    || (houseMode && document.activeElement === houseView.renderer.domElement);
+    || (houseMode && document.activeElement === houseView.renderer.domElement)
+    || (farmMode && document.activeElement === farmView.canvas);
 }
 
 gameCanvas.addEventListener('wheel', (event) => {
@@ -3649,6 +3728,44 @@ window.addEventListener('keydown', (event) => {
       sendLocalMovement(true);
     }
     return;
+  }
+  if (farmMode) {
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === 'Escape') {
+      event.preventDefault(); keys.clear(); touchControls.releaseMovement(); cancelCameraOrbit();
+      if (!chatPanel.classList.contains('hidden')) setChatOpen(false);
+      farmView.farming.close(); setBackpackOpen(false);
+      farmView.focus();
+      return;
+    }
+    if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+    if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLButtonElement) return;
+    const movementKey = farmMovementKey(event.key);
+    if (movementKey) { event.preventDefault(); keys.add(movementKey); return; }
+    if (event.repeat) return;
+    const farmKey = event.key.toLowerCase();
+    if (farmView.farming.key(farmKey)) { event.preventDefault(); return; }
+    if (farmKey === 'e') { event.preventDefault(); if (farmView.isNearExit()) network.leaveFarm(); else farmView.interact(); return; }
+    if (event.key === 'Enter') {
+      event.preventDefault(); keys.clear(); touchControls.releaseMovement(); cancelCameraOrbit();
+      setChatOpen(true); chatInput.focus(); return;
+    }
+    if (farmKey === 'v') {
+      event.preventDefault();
+      if (voice.isPushToTalk) void voice.setPushToTalkHeld(true);
+      else setViewMode(!firstPersonView);
+      return;
+    }
+    if (['+', '=', '-', '_'].includes(event.key)) {
+      event.preventDefault(); farmView.avatarCamera.scroll(event.key === '+' || event.key === '=' ? -120 : 120); return;
+    }
+    if (event.key === ' ') event.preventDefault();
+    return;
+  }
+  if (event.key.toLowerCase() === 'e' && joined && !event.repeat && !arenaMode && !houseMode && !bowlingMode.isActive
+    && isNearFarmEntrance(scene.getPosition().x, scene.getPosition().z)
+    && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+    event.preventDefault(); network.enterFarm(); return;
   }
   if (bowlingMode.handleKeyDown(event)) return;
   if ((event.key === 'Enter' || event.key === ' ') && event.target instanceof HTMLButtonElement) return;
@@ -4046,6 +4163,26 @@ function animate(now: number): void {
     // which keeps rotation inside the server's per-tick validation window.
     mouseTurnRemaining = Math.max(-1.2, Math.min(1.2, mouseTurnRemaining - look.x * 0.02));
   }
+  if (joined && farmMode) {
+    if (activeOrbitCamera().isHeld && (!hasOrbitKeyboardFocus() || !canOrbitCamera())) cancelCameraOrbit();
+    const blocked = !chatPanel.classList.contains('hidden') || !settingsPanel.classList.contains('hidden') || !voicePanel.classList.contains('hidden') || farmView.farming.isModalOpen || openSidePanel === 'backpack';
+    const stickTurn = blocked ? 0 : input.turn;
+    let turn = stickTurn;
+    if (!blocked && stickTurn === 0 && mouseTurnRemaining !== 0 && delta > 0) {
+      const maxTurn = FARM_CONFIG.turnRate * delta * 1.35;
+      const lookStep = Math.max(-maxTurn, Math.min(maxTurn, mouseTurnRemaining));
+      mouseTurnRemaining -= lookStep; turn = lookStep / (FARM_CONFIG.turnRate * delta);
+    } else if (blocked || stickTurn !== 0) mouseTurnRemaining = 0;
+    const pose = farmView.move(blocked ? 0 : input.forward, turn, delta);
+    if (now - lastFarmMoveAt >= FARM_CONFIG.snapshotIntervalMs) {
+      network.moveFarm(pose, farmView.farming.tool); lastFarmMoveAt = now;
+    }
+    farmView.render(Date.now() + serverClockOffset, delta);
+    voice.updateSpatialAudio(farmView.voicePlayers(), selfId, now);
+    syncTouchUi(); input.endFrame(); return;
+  }
+  farmPrompt.classList.toggle('hidden', !joined || arenaMode || houseMode || bowlingMode.isActive
+    || scene.fishingState() !== 'idle' || !isNearFarmEntrance(scene.getPosition().x, scene.getPosition().z));
   const inBowling = bowlingMode.isActive;
   if (activeOrbitCamera().isHeld && (!hasOrbitKeyboardFocus() || !canOrbitCamera())) cancelCameraOrbit();
   const ferrisRiding = scene.isFerrisRiding;

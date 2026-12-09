@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { animatePlayerCharacter, applyCharacterShirt, createPlayerCharacter } from '../client/src/characterModel';
 import { createBodyAccessory } from '../client/src/accessoryModels';
 import { createShopChair } from '../client/src/chairModels';
+import { createStrawHat } from '../client/src/strawHatModel';
 
 const characters = ['#ff7043', '#35a36b'].map(createPlayerCharacter);
 for (const [index, rig] of characters.entries()) {
@@ -91,4 +92,23 @@ for (const id of ['fishing-chair', 'camping-chair']) {
 }
 assert.equal(createShopChair('unknown-chair'), null);
 assert.equal(createShopChair(null), null);
+const strawHat = createStrawHat();
+const hatBounds = new THREE.Box3().setFromObject(strawHat.root);
+const hatSize = hatBounds.getSize(new THREE.Vector3());
+assert.ok(hatSize.x > 1.1 && hatSize.x < 1.3, 'Straw hat keeps the pond model wide brim');
+assert.ok(hatBounds.min.y > 1.6 && hatBounds.max.y < 2.1, 'Straw hat fits the common avatar head height');
+assert.ok(strawHat.mainMesh.material instanceof THREE.MeshStandardMaterial);
+assert.ok(strawHat.bandMesh.material instanceof THREE.MeshStandardMaterial);
+assert.equal(strawHat.mainMesh.material.color.getHexString(), 'd9b866', 'Straw stays golden rather than inheriting the shirt color');
+assert.equal(strawHat.bandMesh.material.color.getHexString(), 'a63a3a', 'Straw hat keeps its red band');
+const secondHat = createStrawHat();
+assert.notEqual(strawHat.mainMesh.material, secondHat.mainMesh.material, 'Players must not share mutable hat materials');
+strawHat.root.traverse(part => {
+  if (!(part instanceof THREE.Mesh)) return;
+  const positions = part.geometry.getAttribute('position');
+  for (let index = 0; index < positions.count; index++) {
+    assert.ok(Number.isFinite(positions.getX(index)) && Number.isFinite(positions.getY(index)) && Number.isFinite(positions.getZ(index)));
+  }
+});
+console.log('Shared pond, office and farm straw-hat checks passed: wide brim, head fit, golden straw, red band and independent materials.');
 console.log('Character and chair model checks passed: colors, bounds, clothing, animation, cloning, seat height, and finite geometry.');

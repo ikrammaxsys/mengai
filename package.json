@@ -8,7 +8,7 @@
     "dev:server": "tsx watch server/src/index.ts",
     "dev:client": "vite --host 0.0.0.0",
     "build": "tsc --noEmit && vite build",
-    "test": "tsx scripts/test-character-model.ts && tsx scripts/test-flappy.ts && tsx scripts/test-avatar-camera.ts && tsx scripts/test-reel-game.ts && tsx scripts/test-fishing.ts && tsx scripts/test-persistence.ts && tsx scripts/test-paintings.ts && tsx scripts/test-weather.ts && tsx scripts/test-chickens.ts && tsx scripts/test-arenas.ts && tsx scripts/test-bowling.ts && tsx scripts/test-house.ts && node scripts/smoke-test.mjs",
+    "test": "tsx scripts/test-character-model.ts && tsx scripts/test-flappy.ts && tsx scripts/test-avatar-camera.ts && tsx scripts/test-reel-game.ts && tsx scripts/test-fishing.ts && tsx scripts/test-persistence.ts && tsx scripts/test-paintings.ts && tsx scripts/test-weather.ts && tsx scripts/test-chickens.ts && tsx scripts/test-arenas.ts && tsx scripts/test-bowling.ts && tsx scripts/test-house.ts && tsx scripts/test-farm.ts && tsx scripts/test-farm-presentation.ts && tsx scripts/test-backpack-refresh.ts && tsx scripts/test-farm-audio.ts && tsx scripts/test-farming.ts && tsx scripts/test-livestock.ts && node scripts/test-farm.mjs && node scripts/test-farming.mjs && tsx scripts/test-livestock.mjs && node scripts/smoke-test.mjs",
     "simulate:fishing": "tsx scripts/simulate-fishing.ts",
     "start": "tsx server/src/index.ts"
   },

@@ -2,7 +2,7 @@
   "version": 1,
   "snapshots": [
     {
-      "revision": "6dc0a9b7-fd5e-46e5-9c1c-4e27e71c81e6",
+      "revision": "88d53327-37de-47c0-bcb8-041058f05aa5",
       "rooms": {
         "1": {
           "1": {
@@ -69,7 +69,7 @@
             "favouriteTransport": null
           },
           "3": {
-            "coins": 1000000079,
+            "coins": 999999999,
             "scrap": 999999999,
             "ownedItems": [
               "fishing-vest",
@@ -83,19 +83,23 @@
               "kapchai",
               "classic-scooter",
               "white-horse",
-              "royal-black-horse"
+              "royal-black-horse",
+              "classic-tuxedo",
+              "baju-melayu",
+              "camping-chair",
+              "tangkal-halau-hantu"
             ],
             "equipped": {
               "head": "straw-hat",
-              "body": "fishing-vest",
+              "body": "baju-melayu",
               "feet": null,
               "rodSkin": "fiberglass-rod",
               "bobber": "gold-bobber",
-              "held": null,
-              "chair": "fishing-chair"
+              "held": "tangkal-halau-hantu",
+              "chair": "camping-chair"
             },
             "dailySold": {
-              "date": "2026-12-01",
+              "date": "2026-12-07",
               "count": 0
             },
             "pinnedItem": null,
@@ -399,6 +403,292 @@
                   "scrap": 999999999
                 },
                 "at": 1796276540310
+              },
+              {
+                "id": "7db683b8-c332-489d-afda-79cde955e979",
+                "type": "minigame-reward",
+                "itemId": "space-impact-3",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796281800190
+              },
+              {
+                "id": "83db03e2-4681-4e51-ae5f-de9e0236bb1e",
+                "type": "minigame-reward",
+                "itemId": "underwater-diner",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796282381900
+              },
+              {
+                "id": "2d53105e-f2ee-45fe-94ad-a21cdea20197",
+                "type": "purchase",
+                "itemId": "classic-tuxedo",
+                "quantity": 1,
+                "coins": -250,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999749,
+                  "scrap": 999999999
+                },
+                "at": 1796368779829
+              },
+              {
+                "id": "b05adc5d-ed8b-43f3-84d8-a455e5a10718",
+                "type": "purchase",
+                "itemId": "baju-melayu",
+                "quantity": 1,
+                "coins": -250,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999749,
+                  "scrap": 999999999
+                },
+                "at": 1796369004859
+              },
+              {
+                "id": "599f6c26-a3de-42cc-8c7c-b53bf3afbe8f",
+                "type": "purchase",
+                "itemId": "camping-chair",
+                "quantity": 1,
+                "coins": -250,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999749,
+                  "scrap": 999999999
+                },
+                "at": 1796369341496
+              },
+              {
+                "id": "bb38216c-40ad-44f8-aed3-abc422c06342",
+                "type": "purchase",
+                "itemId": "tangkal-halau-hantu",
+                "quantity": 1,
+                "coins": 0,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999999,
+                  "scrap": 999999999
+                },
+                "at": 1796624013474
+              },
+              {
+                "id": "s2shp2u9o4-14",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 1,
+                "coins": -3,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999996,
+                  "scrap": 999999999
+                },
+                "at": 1796699106168
+              },
+              {
+                "id": "s2shp2u9o4-15",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 1,
+                "coins": -3,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999996,
+                  "scrap": 999999999
+                },
+                "at": 1796699109314
+              },
+              {
+                "id": "s2shp2u9o4-16",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 1,
+                "coins": -3,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999996,
+                  "scrap": 999999999
+                },
+                "at": 1796699132919
+              },
+              {
+                "id": "s2shp2u9o4-17",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 1,
+                "coins": -3,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999996,
+                  "scrap": 999999999
+                },
+                "at": 1796699133346
+              },
+              {
+                "id": "s2shp2u9o4-18",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 10,
+                "coins": -30,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999969,
+                  "scrap": 999999999
+                },
+                "at": 1796699138230
+              },
+              {
+                "id": "s2shp2u9o4-19",
+                "type": "purchase",
+                "itemId": "seed:carrot",
+                "quantity": 10,
+                "coins": -50,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999949,
+                  "scrap": 999999999
+                },
+                "at": 1796699142895
+              },
+              {
+                "id": "k62lp5atr5h-3",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 1,
+                "coins": -8,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999991,
+                  "scrap": 999999999
+                },
+                "at": 1796781584050
+              },
+              {
+                "id": "k62lp5atr5h-4",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 1,
+                "coins": -8,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999991,
+                  "scrap": 999999999
+                },
+                "at": 1796781585532
+              },
+              {
+                "id": "k62lp5atr5h-5",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781588850
+              },
+              {
+                "id": "k62lp5atr5h-6",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781589399
+              },
+              {
+                "id": "k62lp5atr5h-7",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781589750
+              },
+              {
+                "id": "k62lp5atr5h-8",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781590141
+              },
+              {
+                "id": "k62lp5atr5h-9",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781590540
+              },
+              {
+                "id": "a6k2etub23-47",
+                "type": "purchase",
+                "itemId": "seed:carrot",
+                "quantity": 10,
+                "coins": -50,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999949,
+                  "scrap": 999999999
+                },
+                "at": 1796782802465
+              },
+              {
+                "id": "a6k2etub23-48",
+                "type": "purchase",
+                "itemId": "seed:carrot",
+                "quantity": 10,
+                "coins": -50,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999949,
+                  "scrap": 999999999
+                },
+                "at": 1796782805748
+              },
+              {
+                "id": "a6k2etub23-49",
+                "type": "purchase",
+                "itemId": "seed:carrot",
+                "quantity": 10,
+                "coins": -50,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999949,
+                  "scrap": 999999999
+                },
+                "at": 1796782806648
               }
             ],
             "trophies": [],
@@ -561,14 +851,14 @@
         },
         "avatar-review": {
           "avatar two": {
-            "coins": 999999899,
+            "coins": 999999999,
             "scrap": 999999999,
             "ownedItems": [
               "fishing-vest"
             ],
             "equipped": {
               "head": null,
-              "body": null,
+              "body": "fishing-vest",
               "feet": null,
               "rodSkin": null,
               "bobber": null,
@@ -597,13 +887,15 @@
               }
             ],
             "trophies": [],
-            "favouriteCatchIds": []
+            "favouriteCatchIds": [],
+            "transportColors": {},
+            "favouriteTransport": null
           }
         }
       }
     },
     {
-      "revision": "ab253c8c-ffd6-49ec-8764-49fc80c6ed5c",
+      "revision": "347f8835-e20c-4497-8bff-6b804165e0b7",
       "rooms": {
         "1": {
           "1": {
@@ -670,7 +962,7 @@
             "favouriteTransport": null
           },
           "3": {
-            "coins": 1000000079,
+            "coins": 999999999,
             "scrap": 999999999,
             "ownedItems": [
               "fishing-vest",
@@ -684,19 +976,23 @@
               "kapchai",
               "classic-scooter",
               "white-horse",
-              "royal-black-horse"
+              "royal-black-horse",
+              "classic-tuxedo",
+              "baju-melayu",
+              "camping-chair",
+              "tangkal-halau-hantu"
             ],
             "equipped": {
               "head": "straw-hat",
-              "body": "fishing-vest",
+              "body": "baju-melayu",
               "feet": null,
               "rodSkin": "fiberglass-rod",
               "bobber": "gold-bobber",
-              "held": null,
-              "chair": "fishing-chair"
+              "held": "tangkal-halau-hantu",
+              "chair": "camping-chair"
             },
             "dailySold": {
-              "date": "2026-12-01",
+              "date": "2026-12-07",
               "count": 0
             },
             "pinnedItem": null,
@@ -1000,6 +1296,292 @@
                   "scrap": 999999999
                 },
                 "at": 1796276540310
+              },
+              {
+                "id": "7db683b8-c332-489d-afda-79cde955e979",
+                "type": "minigame-reward",
+                "itemId": "space-impact-3",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796281800190
+              },
+              {
+                "id": "83db03e2-4681-4e51-ae5f-de9e0236bb1e",
+                "type": "minigame-reward",
+                "itemId": "underwater-diner",
+                "quantity": 1,
+                "coins": 80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 1000000079,
+                  "scrap": 999999999
+                },
+                "at": 1796282381900
+              },
+              {
+                "id": "2d53105e-f2ee-45fe-94ad-a21cdea20197",
+                "type": "purchase",
+                "itemId": "classic-tuxedo",
+                "quantity": 1,
+                "coins": -250,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999749,
+                  "scrap": 999999999
+                },
+                "at": 1796368779829
+              },
+              {
+                "id": "b05adc5d-ed8b-43f3-84d8-a455e5a10718",
+                "type": "purchase",
+                "itemId": "baju-melayu",
+                "quantity": 1,
+                "coins": -250,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999749,
+                  "scrap": 999999999
+                },
+                "at": 1796369004859
+              },
+              {
+                "id": "599f6c26-a3de-42cc-8c7c-b53bf3afbe8f",
+                "type": "purchase",
+                "itemId": "camping-chair",
+                "quantity": 1,
+                "coins": -250,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999749,
+                  "scrap": 999999999
+                },
+                "at": 1796369341496
+              },
+              {
+                "id": "bb38216c-40ad-44f8-aed3-abc422c06342",
+                "type": "purchase",
+                "itemId": "tangkal-halau-hantu",
+                "quantity": 1,
+                "coins": 0,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999999,
+                  "scrap": 999999999
+                },
+                "at": 1796624013474
+              },
+              {
+                "id": "s2shp2u9o4-14",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 1,
+                "coins": -3,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999996,
+                  "scrap": 999999999
+                },
+                "at": 1796699106168
+              },
+              {
+                "id": "s2shp2u9o4-15",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 1,
+                "coins": -3,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999996,
+                  "scrap": 999999999
+                },
+                "at": 1796699109314
+              },
+              {
+                "id": "s2shp2u9o4-16",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 1,
+                "coins": -3,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999996,
+                  "scrap": 999999999
+                },
+                "at": 1796699132919
+              },
+              {
+                "id": "s2shp2u9o4-17",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 1,
+                "coins": -3,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999996,
+                  "scrap": 999999999
+                },
+                "at": 1796699133346
+              },
+              {
+                "id": "s2shp2u9o4-18",
+                "type": "purchase",
+                "itemId": "seed:wheat",
+                "quantity": 10,
+                "coins": -30,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999969,
+                  "scrap": 999999999
+                },
+                "at": 1796699138230
+              },
+              {
+                "id": "s2shp2u9o4-19",
+                "type": "purchase",
+                "itemId": "seed:carrot",
+                "quantity": 10,
+                "coins": -50,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999949,
+                  "scrap": 999999999
+                },
+                "at": 1796699142895
+              },
+              {
+                "id": "k62lp5atr5h-3",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 1,
+                "coins": -8,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999991,
+                  "scrap": 999999999
+                },
+                "at": 1796781584050
+              },
+              {
+                "id": "k62lp5atr5h-4",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 1,
+                "coins": -8,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999991,
+                  "scrap": 999999999
+                },
+                "at": 1796781585532
+              },
+              {
+                "id": "k62lp5atr5h-5",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781588850
+              },
+              {
+                "id": "k62lp5atr5h-6",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781589399
+              },
+              {
+                "id": "k62lp5atr5h-7",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781589750
+              },
+              {
+                "id": "k62lp5atr5h-8",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781590141
+              },
+              {
+                "id": "k62lp5atr5h-9",
+                "type": "purchase",
+                "itemId": "seed:corn",
+                "quantity": 10,
+                "coins": -80,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999919,
+                  "scrap": 999999999
+                },
+                "at": 1796781590540
+              },
+              {
+                "id": "a6k2etub23-47",
+                "type": "purchase",
+                "itemId": "seed:carrot",
+                "quantity": 10,
+                "coins": -50,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999949,
+                  "scrap": 999999999
+                },
+                "at": 1796782802465
+              },
+              {
+                "id": "a6k2etub23-48",
+                "type": "purchase",
+                "itemId": "seed:carrot",
+                "quantity": 10,
+                "coins": -50,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999949,
+                  "scrap": 999999999
+                },
+                "at": 1796782805748
+              },
+              {
+                "id": "a6k2etub23-49",
+                "type": "purchase",
+                "itemId": "seed:carrot",
+                "quantity": 10,
+                "coins": -50,
+                "scrap": 0,
+                "balance": {
+                  "coins": 999999949,
+                  "scrap": 999999999
+                },
+                "at": 1796782806648
               }
             ],
             "trophies": [],

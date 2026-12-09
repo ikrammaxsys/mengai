@@ -1,3 +1,10 @@
+import { LIVESTOCK_ACTIONS, type LivestockAnimal } from '../../shared/livestockTypes.js';
+import { livestockPosition } from '../../shared/livestockConfig.js';
+import { applyFarmAction } from './farming.js';
+import { FARMING_RULES } from '../../shared/cropConfig.js';
+import { FARM_ACTIONS, type FarmRequest } from '../../shared/farmingTypes.js';
+import { FarmAnimalHerd } from './farmAnimals.js';
+import { FARM_CONFIG, isNearFarmEntrance, isNearFarmExit, isWalkableFarmPosition, type FarmSnapshot } from '../../shared/farmConfig.js';
 import 'dotenv/config';
 import { createDinosaur, stepDinosaur, DINO_COMPUTER, type DinosaurState } from '../../shared/dinosaur.js';
 import { createSpaceState, stepSpace, SPACE_COMPUTER, type SpaceState } from '../../shared/spaceImpact.js';
@@ -158,6 +165,8 @@ const inventoryStore: InventoryStore = new InMemoryInventoryStore();
 const persistentData: PersistentGameDataStore = new JsonGameDataStore();
 const paintingStore = new JsonPaintingStore();
 const memberships = new Map<WebSocket, { roomId: string; playerId: string }>();
+const farmActionTimes = new WeakMap<Player, number>();
+const farmMovementCredits = new WeakMap<Player, number>();
 const aliveSockets = new WeakSet<WebSocket>();
 const missedHeartbeats = new WeakMap<WebSocket, number>();
 const isDev = process.env.NODE_ENV !== 'production' && process.env.FISH_ROLL_LOG !== '0';
@@ -947,6 +956,39 @@ function broadcast(room: Room, message: object, except?: WebSocket): void {
   }
 }
 
+const livestockCache = new WeakMap<Room, LivestockAnimal[]>();
+function roomLivestock(room: Room): LivestockAnimal[] {
+  let animals = livestockCache.get(room);
+  if (!animals) { animals = persistentData.farmingState(room.id, '').room.animals ?? []; livestockCache.set(room, animals); }
+  return animals;
+}
+const farmHerds = new WeakMap<Room, FarmAnimalHerd>();
+function farmHerd(room: Room, now: number): FarmAnimalHerd {
+  let herd = farmHerds.get(room);
+  if (!herd) { herd = new FarmAnimalHerd(now); farmHerds.set(room, herd); }
+  return herd;
+}
+
+function sendFarmingState(room: Room, player: Player, full: boolean): void {
+  const state = persistentData.farmingState(room.id, player.name);
+  send(player.socket, { type: full ? 'farmPlotSnapshot' : 'farmPlayerProgress', plots: full ? state.room.plots : undefined,
+    animals: full ? state.room.animals ?? [] : undefined, player: state.player, playerKey: player.name.trim().toLocaleLowerCase(), coins: persistentData.playerEconomy(room.id, player.name).coins, serverTime: Date.now() });
+}
+
+function farmSnapshot(room: Room, now: number): FarmSnapshot {
+  return { serverTime: now, livestock: roomLivestock(room).map(a => ({ id: a.id, ...livestockPosition(a, now) })), animals: farmHerd(room, now).snapshot(), players: [...room.players.values()]
+    .filter(player => player.inFarm && player.disconnectedAt === null)
+    .map(({ id, name, color, x, z, facing, moving, shop, farmTool }) => ({ id, name, color, x, z, facing, moving, equipped: shop.equipped, tool: farmTool })) };
+}
+
+function broadcastFarm(room: Room, now: number): void {
+  const visitors = [...room.players.values()].filter(player => player.inFarm && player.disconnectedAt === null);
+  if (!visitors.length) return;
+  farmHerd(room, now).update(now);
+  const farm = farmSnapshot(room, now);
+  for (const visitor of visitors) send(visitor.socket, { type: 'farmState', farm });
+}
+
 function broadcastSeatOccupancy(room: Room): void {
   broadcast(room, { type: 'seat:state', occupancy: Object.fromEntries(room.seatOccupancy) });
 }
@@ -1118,7 +1160,7 @@ function dropPlayerStone(room: Room, player: Player): void {
 
 function startArenaParty(room: Room, party: ArenaParty, now: number): ArenaInstance | null {
   const members = party.memberIds.map((id) => room.players.get(id));
-  if (members.some((player) => !player || player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle')) return null;
+  if (members.some((player) => !player || player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inFarm || player.inPhotobooth || player.fishing !== 'idle')) return null;
   const leader = room.players.get(party.leaderId);
   if (!leader || Math.hypot(leader.x - WORLD_CONFIG.crocodilePortal.x, leader.z - WORLD_CONFIG.crocodilePortal.z) > WORLD_CONFIG.crocodilePortal.useRadius) return null;
   const readyMembers = members as Player[];
@@ -1350,7 +1392,7 @@ function awardBowlingReward(room: Room, playerId: string, kind: 'first-strike' |
 
 function startBowlingGame(room: Room, members: Player[], now: number, isSolo: boolean): BowlingGame | null {
   if (!members.length || members.length > BOWLING_CONFIG.maxPlayers) return null;
-  if (members.some((player) => player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id)) return null;
+  if (members.some((player) => player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inFarm || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id)) return null;
   const game = new BowlingGame(randomUUID(), members, now, isSolo, isSolo ? members[0].bowlingBestScore : 0);
   bowlingGames.set(game.id, { roomId: room.id, game });
   for (const member of members) {
@@ -1610,6 +1652,7 @@ wss.on('connection', (socket) => {
       send(socket, roomSnapshot(room, player));
       send(socket, jukeboxState(room));
       send(socket, { type: 'inventory_sync', items: inventory, totalCaught: inventoryStore.totalCaught(player.id), personalBest: inventoryStore.personalBest(player.id), collection: inventoryStore.collection(player.id) });
+      sendFarmingState(room, player, false);
       if (player.holdingFish) broadcast(room, { type: 'player_holding', playerId: player.id, fish: player.holdingFish }, socket);
       broadcast(room, { type: 'player_joined', player: rooms.snapshot(room).find((entry) => entry.id === player.id), serverTime: Date.now() }, socket);
       return;
@@ -1623,6 +1666,102 @@ wss.on('connection', (socket) => {
     const player = rooms.getPlayer(membershipForAction.roomId, membershipForAction.playerId);
     const room = rooms.getRoom(membershipForAction.roomId);
     if (!player || !room) return;
+
+    if (FARM_ACTIONS.includes(String(message.type)) || LIVESTOCK_ACTIONS.includes(String(message.type))) {
+      const now = Date.now();
+      if (now - (farmActionTimes.get(player) ?? 0) < FARMING_RULES.actionCooldownMs) {
+        send(socket, { type: 'farmActionResult', ok: false, message: 'Please wait a moment.' }); return;
+      }
+      farmActionTimes.set(player, now);
+      try {
+        const result = await persistentData.farmingTransaction(room.id, player.name, (farm, progress, shop) => {
+          if (rooms.getPlayer(room.id, player.id) !== player || player.socket !== socket) return { ok: false, message: 'Session changed. Rejoin the farm.' };
+          return applyFarmAction(farm, progress, shop, player, message as unknown as FarmRequest, Date.now());
+        });
+        send(socket, { type: 'farmActionResult', requestId: message.requestId, ...result });
+        if (result.ok) {
+          if (result.livestockChanged) {
+            const animals = persistentData.farmingState(room.id, player.name).room.animals ?? [];
+            livestockCache.set(room, animals);
+            for (const visitor of room.players.values()) if (visitor.inFarm && visitor.disconnectedAt === null) {
+              send(visitor.socket, { type: 'farmLivestockSnapshot', animals, serverTime: Date.now() });
+              if (result.animal) send(visitor.socket, { type: 'farmLivestockAnimation', animal: result.animal, playerId: player.id, action: message.type, serverTime: Date.now() });
+              if (message.type === 'farmFeedAnimal' && result.animal?.ownerPlayerKey === visitor.name.trim().toLocaleLowerCase() && visitor.id !== player.id)
+                send(visitor.socket, { type: 'farmNotification', message: `${player.name} helped feed your ${result.animal.kind}!` });
+            }
+          }
+          player.shop = persistentData.playerEconomy(room.id, player.name);
+          send(socket, { type: 'shop_equip', shop: player.shop });
+          sendFarmingState(room, player, false);
+          if (result.plot) for (const visitor of room.players.values()) if (visitor.inFarm && visitor.disconnectedAt === null) {
+            send(visitor.socket, { type: 'farmPlotUpdate', plots: [result.plot], serverTime: Date.now() });
+            send(visitor.socket, { type: 'farmActionAnimation', playerId: player.id, action: message.type, plotId: result.plot.id, serverTime: Date.now() });
+            if (message.type === 'farmWater' && result.plot.ownerPlayerKey === visitor.name.trim().toLocaleLowerCase() && visitor.id !== player.id)
+              send(visitor.socket, { type: 'farmNotification', message: `${player.name} watered your ${result.plot.cropId}!` });
+          }
+        }
+      } catch (error) {
+        console.error('[farming] Transaction failed', error);
+        send(socket, { type: 'farmActionResult', ok: false, message: 'Could not save farming action. Please retry.' });
+      }
+      return;
+    }
+
+    if (message.type === 'farmEnter') {
+      const busy = player.inFarm || player.inHouse || player.arenaInstanceId || player.bowlingInstanceId
+        || player.islandOwnerName || player.transport?.mounted || player.inPhotobooth || player.painting
+        || player.fishing !== 'idle' || player.seatedSeatId || player.chairSeated || player.ferrisSeatIndex !== null
+        || room.theater.currentPresenterId === player.id || room.campfireCooking?.playerId === player.id;
+      if (busy || !isNearFarmEntrance(player.x, player.z)) {
+        send(socket, { type: 'notice', message: 'Walk to the farm gate and finish your current activity before entering.' });
+        return;
+      }
+      dropPlayerStone(room, player);
+      player.inFarm = true;
+      farmMovementCredits.set(player, 0.35);
+      Object.assign(player, FARM_CONFIG.spawn, { moving: false, velocityX: 0, velocityZ: 0, lastMoveAt: Date.now() });
+      broadcast(room, { type: 'player_left', playerId: player.id }, socket);
+      send(socket, { type: 'farmEnter', farm: farmSnapshot(room, Date.now()) });
+      sendFarmingState(room, player, true);
+      broadcastFarm(room, Date.now());
+      return;
+    }
+    if (player.inFarm) {
+      const now = Date.now();
+      if (message.type === 'farmExit') {
+        if (!isNearFarmExit(player.x, player.z)) {
+          send(socket, { type: 'notice', message: 'Walk to the farm gate to return to the pond.' });
+          return;
+        }
+        player.inFarm = false;
+        Object.assign(player, { x: FARM_CONFIG.entrance.x, z: FARM_CONFIG.entrance.z, facing: 0,
+          moving: false, velocityX: 0, velocityZ: 0, lastMoveAt: now });
+        send(socket, { type: 'farmExit', position: { x: player.x, z: player.z, facing: player.facing } });
+        broadcast(room, { type: 'player_joined', player: rooms.snapshot(room).find(entry => entry.id === player.id), serverTime: now });
+        broadcastFarm(room, now);
+        return;
+      }
+      if (message.type === 'farmMove') {
+        if (message.tool === 'hoe' || message.tool === 'seeds' || message.tool === 'water' || message.tool === 'harvest') player.farmTool = message.tool;
+        const { x, z, facing } = message;
+        const elapsed = Math.max(0, Math.min((now - player.lastMoveAt) / 1000, 0.5));
+        const credit = Math.min(0.75, (farmMovementCredits.get(player) ?? 0) + FARM_CONFIG.moveSpeed * elapsed * 1.2);
+        player.lastMoveAt = now;
+        if (typeof x === 'number' && typeof z === 'number' && typeof facing === 'number'
+          && Number.isFinite(facing) && isWalkableFarmPosition(x, z)
+          && Math.hypot(x - player.x, z - player.z) <= credit) {
+          farmMovementCredits.set(player, credit - Math.hypot(x - player.x, z - player.z));
+          player.x = x; player.z = z; player.facing = normalizeRotation(facing);
+          player.moving = message.moving === true;
+        } else {
+          farmMovementCredits.set(player, credit);
+          send(socket, { type: 'farmState', farm: farmSnapshot(room, now), correction: true });
+        }
+        return;
+      }
+      // Farm visitors cannot send pond activity or movement messages.
+      if (message.type !== 'chat' && message.type !== 'speaking') return;
+    }
 
     if (message.type === 'transport_input') {
       if (!player.transport?.mounted || typeof message.forward !== 'number' || typeof message.turn !== 'number'
@@ -1794,7 +1933,7 @@ wss.on('connection', (socket) => {
     if (message.type === 'seat:sit') {
       const seatId = typeof message.seatId === 'string' ? message.seatId : '';
       const seat = THEATER_SEATS.find((entry) => entry.id === seatId);
-      if (!seat || player.seatedSeatId || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.carryingStoneId) return;
+      if (!seat || player.seatedSeatId || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inFarm || player.inPhotobooth || player.fishing !== 'idle' || player.carryingStoneId) return;
       const distance = Math.hypot(player.x - seat.x, player.z - seat.z);
       if (distance > THEATER_SEAT_INTERACTION_RADIUS || room.seatOccupancy.has(seatId)) return;
       player.seatedSeatId = seatId;
@@ -1899,7 +2038,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'arenaPartyCreate') {
-      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle') {
+      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inFarm || player.inPhotobooth || player.fishing !== 'idle') {
         send(socket, { type: 'notice', message: 'Finish your current activity before forming an arena party.' });
         return;
       }
@@ -2035,7 +2174,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'bowlingStartSolo') {
-      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
+      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inFarm || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
         send(socket, { type: 'notice', message: 'Finish your current activity before bowling.' });
         return;
       }
@@ -2052,7 +2191,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'bowlingPartyCreate') {
-      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
+      if (player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inFarm || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
         send(socket, { type: 'notice', message: 'Finish your current activity before forming a bowling party.' });
         return;
       }
@@ -2880,7 +3019,7 @@ wss.on('connection', (socket) => {
       const rawZ = player.z + Math.cos(player.facing) * FISH_CONFIG.stones.lobDistance;
       const { x: endX, z: endZ } = clampToMap(rawX, rawZ);
       const target = [...room.players.values()]
-        .filter((candidate) => candidate.id !== player.id && candidate.disconnectedAt === null)
+        .filter((candidate) => candidate.id !== player.id && candidate.disconnectedAt === null && !candidate.inFarm)
         .map((candidate) => ({ candidate, distance: Math.hypot(candidate.x - endX, candidate.z - endZ) }))
         .filter(({ distance }) => distance <= FISH_CONFIG.stones.hitRadius)
         .sort((a, b) => a.distance - b.distance)[0]?.candidate;
@@ -3020,6 +3159,13 @@ wss.on('connection', (socket) => {
       departing.x = returnPosition.x;
       departing.z = returnPosition.z;
       departing.bowlingReturnPosition = null;
+    }
+    if (departing?.inFarm) {
+      departing.inFarm = false;
+      departing.x = FARM_CONFIG.entrance.x;
+      departing.z = FARM_CONFIG.entrance.z;
+      departing.facing = 0;
+      if (existingRoom) broadcastFarm(existingRoom, Date.now());
     }
     if (departing?.inHouse && existingRoom) {
       departing.inHouse = false;
@@ -3171,7 +3317,7 @@ setInterval(() => {
       if (stone.state === 'flying' && stone.flight && now >= stone.flight.startTime + stone.flight.flightMs) {
         const flight = stone.flight;
         const hit = !flight.waterLanding && flight.targetId ? room.players.get(flight.targetId) : undefined;
-        const hitPlayerId = hit && hit.disconnectedAt === null && Math.hypot(hit.x - flight.end.x, hit.z - flight.end.z) <= FISH_CONFIG.stones.hitRadius ? hit.id : null;
+        const hitPlayerId = hit && !hit.inFarm && hit.disconnectedAt === null && Math.hypot(hit.x - flight.end.x, hit.z - flight.end.z) <= FISH_CONFIG.stones.hitRadius ? hit.id : null;
         stone.x = flight.end.x; stone.z = flight.end.z; stone.flight = null;
         if (flight.waterLanding) {
           stone.state = 'respawning';
@@ -3265,6 +3411,7 @@ setInterval(() => {
   for (const room of rooms.all()) {
     updateHouseGhost(room, now, (player, message) => send(player.socket, { type: 'notice', message }), (player) => leaveHouse(room, player, now, true));
     broadcastHouseSnapshot(room, now);
+    broadcastFarm(room, now);
   }
 }, 50);
 

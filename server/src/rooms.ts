@@ -1,3 +1,4 @@
+import { FARM_CONFIG } from '../../shared/farmConfig.js';
 import { randomInt, randomUUID } from 'node:crypto';
 import type { FishingProfile, Player, PlayerSnapshot, Room } from './types.js';
 import { FISH_CONFIG } from '../../shared/fishConfig.js';
@@ -51,6 +52,12 @@ export class Rooms {
             existing.x = returnPosition.x;
             existing.z = returnPosition.z;
             existing.bowlingReturnPosition = null;
+          }
+          if (existing.inFarm) {
+            existing.inFarm = false;
+            existing.x = FARM_CONFIG.entrance.x;
+            existing.z = FARM_CONFIG.entrance.z;
+            existing.facing = 0;
           }
           if (existing.inHouse) {
             existing.inHouse = false;
@@ -205,7 +212,7 @@ export class Rooms {
   }
 
   snapshot(room: Room, includeHoldingFish = true, includeSpeaking = true, includeHoldingPainting = includeHoldingFish): PlayerSnapshot[] {
-    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && !player.inHouse && player.islandOwnerName === null).map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking, shop, chairSeated }) => ({
+    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && !player.inHouse && !player.inFarm && player.islandOwnerName === null).map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking, shop, chairSeated }) => ({
       id, name, color, x, z, facing, fishing, cast, carryingStoneId,
       inPhotobooth,
       painting,

@@ -8,6 +8,8 @@ const holdDelay = 0.28;
 const orbitSpeed = Math.PI * 0.7;
 
 export class AvatarCameraController {
+  constructor(private readonly arm: { distance: number; height: number } = { distance: 11, height: 7.7 }) {}
+
   private heading = 0;
   private targetHeading = 0;
   private orbiting = false;
@@ -63,7 +65,7 @@ export class AvatarCameraController {
     this.updateHeading(facing, delta);
     const damping = 1 - Math.exp(-14 * delta);
     this.zoom = THREE.MathUtils.lerp(this.zoom, this.targetZoom, damping);
-    this.offset.set(-11 * Math.sin(this.heading), 7.7, -11 * Math.cos(this.heading)).multiplyScalar(this.zoom);
+    this.offset.set(-this.arm.distance * Math.sin(this.heading), this.arm.height, -this.arm.distance * Math.cos(this.heading)).multiplyScalar(this.zoom);
 
     const samples = Math.ceil(this.offset.length() / 0.2);
     let safeFraction = 1;
