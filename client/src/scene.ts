@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CampfireCooking, FishCast, FishingState, HeldFish, PlayerSnapshot, StoneFlight, StoneSnapshot } from './network';
 import { FISH_CONFIG, type FishSpeciesId } from '../../shared/fishConfig';
-import { createFishModel } from './fishModels';
+import { animateFishModel, createFishModel } from './fishModels';
 import { ChickenFlock } from './chickenFlock';
 import { WORLD_CONFIG } from '../../shared/worldConfig';
 import { isInsidePlaygroundCollider, isInsideTheaterCollider } from '../../shared/movement';
@@ -2243,9 +2243,24 @@ export class GameScene {
     const species = FISH_CONFIG.species.find((entry) => entry.id === fish.species)!;
     const weightScale = Math.cbrt(Math.max(0.01, fish.weightKg) / species.medianKg);
     // Slightly amplify the cube-root size difference so lighter/heavier catches read clearly in-world.
-    model.scale.setScalar(Math.max(0.6, Math.min(1.6, 1 + (weightScale - 1) * 1.8)));
-    model.position.set(0.34, 1.12, 0.4);
-    model.rotation.y = 0.12;
+    if (fish.species === 'ikan-bulan') {
+      model.scale.setScalar(Math.max(0.82, Math.min(1.05, 1 + (weightScale - 1) * 1.15)));
+      model.position.set(0.34, 1.4, 0.4);
+    } else if (fish.species === 'buntal') {
+      const heldScale = Math.max(0.65, Math.min(1.05, 1 + (weightScale - 1) * 1.3));
+      model.scale.setScalar(heldScale);
+      model.position.set(0.34, 1.12, 0.4 + heldScale * 0.4);
+    } else {
+      model.scale.setScalar(Math.max(0.6, Math.min(1.6, 1 + (weightScale - 1) * 1.8)));
+      model.position.set(0.34, 1.12, 0.4);
+    }
+    if (fish.species === 'pari') {
+      model.scale.multiplyScalar(0.65);
+      model.position.set(0.34 + model.scale.x * 0.65, 1.48, 0.23 + model.scale.x * 0.8);
+      model.rotation.set(-Math.PI / 2, 0.12, 0);
+    } else {
+      model.rotation.y = 0.12;
+    }
     this.avatarDance.get(id)?.root.add(model);
     avatar.heldModel = model;
   }
@@ -2801,7 +2816,9 @@ export class GameScene {
         }
       }
       if (avatar.heldModel) {
-        avatar.heldModel.position.y = 1.12 + Math.sin(serverNow * 0.0022 + avatar.group.position.x) * 0.035;
+        animateFishModel(avatar.heldModel, serverNow);
+        const heldFishBaseY = avatar.holdingFish?.species === 'ikan-bulan' ? 1.4 : 1.12;
+        avatar.heldModel.position.y = heldFishBaseY + Math.sin(serverNow * 0.0022 + avatar.group.position.x) * 0.035;
         avatar.heldModel.rotation.z = Math.sin(serverNow * 0.0018 + avatar.group.position.z) * 0.055;
         const wiggle = Math.sin(serverNow * 0.0061 + avatar.group.position.x * 2.1);
         avatar.heldModel.rotation.x = wiggle > 0.94 ? (wiggle - 0.94) * 0.35 : 0;
