@@ -136,6 +136,7 @@
         </section>
         <div id="jukebox-prompt" class="photobooth-prompt jukebox-prompt hidden"><kbd>J</kbd><span>Press J to open Jukebox</span></div>
         <button id="house-prompt" class="photobooth-prompt house-prompt hidden" type="button"><kbd>E</kbd><span>Press E to enter House</span></button>
+        <button id="garage-prompt" class="photobooth-prompt house-prompt hidden" type="button"><kbd>E</kbd><span>Press E to enter Mini Car Garage</span></button>
         <button id="shop-prompt" type="button" class="photobooth-prompt shop-prompt hidden"><kbd aria-hidden="true">E</kbd><span>Open Pondside Shop</span></button>
         <button id="transport-prompt" type="button" class="photobooth-prompt shop-prompt hidden"><kbd aria-hidden="true">L</kbd><span>Mount</span></button>
         <div id="photobooth-prompt" class="photobooth-prompt hidden"><kbd>P</kbd><span>Press P to use the photobooth</span></div>
@@ -180,6 +181,44 @@
           <p class="house-controls">WASD move · Enter to chat · Walk to the exit door and press E to return</p>
           <div id="house-exit-prompt" class="house-exit-prompt hidden">Press <kbd>E</kbd> to exit to the island</div>
           <button id="house-jukebox-prompt" class="house-exit-prompt hidden" type="button"><kbd>J</kbd> Open Jukebox</button>
+        </div>
+      </section>
+      <section id="garage-overlay" class="garage-overlay hidden" aria-label="Mini Car Open World">
+        <div id="garage-canvas-host" class="garage-canvas-host"></div>
+        <div id="garage-name-labels" class="garage-name-labels" aria-hidden="true"></div>
+        <div class="garage-hud">
+          <div class="garage-topbar">
+            <div class="garage-badge"><strong id="garage-zone-name">Mini Car Garage Hub</strong><span id="garage-player-count">1 driver in open world</span></div>
+            <button id="garage-color-button" class="garage-action-button" type="button">🎨 Paint (C)</button>
+            <button id="garage-body-button" class="garage-action-button" type="button">🏎️ Body (V)</button>
+            <button id="garage-honk-button" class="garage-action-button" type="button">📢 Honk (H)</button>
+            <button id="garage-leave-button" class="garage-leave-button" type="button">Exit to Island</button>
+          </div>
+          <div class="garage-speedometer" aria-live="off"><strong id="garage-speed-value">0</strong><span>km/h</span></div>
+          <p class="garage-controls">WASD drive · Shift turbo · Space brake · C paint · H honk · Stay in car (Exit gate or Leave to return)</p>
+          <div id="garage-exit-prompt" class="garage-exit-prompt hidden">Press <kbd>E</kbd> to exit to the island</div>
+          <button id="garage-race-prompt" class="garage-race-prompt hidden" type="button">🏁 Press <kbd>E</kbd> to enter Sepang Circuit</button>
+          <aside id="garage-circuit-panel" class="garage-circuit-panel hidden" aria-label="Sepang Circuit Race">
+            <div class="garage-circuit-header">
+              <strong>🏁 Sepang Circuit</strong>
+              <span id="garage-circuit-status">Waiting on grid</span>
+              <small id="garage-circuit-record" class="garage-circuit-record"></small>
+              <div class="garage-health-row"><span>🔧 Tire/Car</span><div class="garage-health-track"><div id="garage-health-fill" class="garage-health-fill" style="width:100%"></div></div><b id="garage-health-text">100%</b></div>
+            </div>
+            <ol id="garage-circuit-standings" class="garage-circuit-standings"></ol>
+            <div class="garage-circuit-actions">
+              <button id="garage-circuit-start" class="garage-circuit-start" type="button">Start Race</button>
+              <button id="garage-circuit-item-btn" class="garage-circuit-item hidden" type="button">Item (F)</button>
+              <button id="garage-circuit-night-btn" class="garage-action-button" type="button">🌙 Night</button>
+              <button id="garage-circuit-rain-btn" class="garage-action-button" type="button">🌧️ Rain</button>
+              <button id="garage-circuit-reset" class="garage-action-button hidden" type="button">Race Again</button>
+            </div>
+          </aside>
+          <div id="garage-drift-badge" class="garage-drift-badge hidden">🔥 DRIFTING...</div>
+          <canvas id="garage-circuit-minimap" class="garage-circuit-minimap hidden" width="180" height="145"></canvas>
+          <div id="garage-rear-mirror-frame" class="garage-rear-mirror-frame hidden" aria-hidden="true"><span>REAR VIEW</span></div>
+          <div id="garage-wrong-way" class="garage-wrong-way hidden" role="alert">⚠️ WRONG WAY!</div>
+          <div id="garage-circuit-countdown" class="garage-circuit-countdown hidden"></div>
         </div>
       </section>
       <section id="bowling-overlay" class="bowling-overlay hidden" aria-label="Bowling alley">

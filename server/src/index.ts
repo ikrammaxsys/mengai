@@ -14,7 +14,7 @@ import { basename, extname, join, resolve } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
 import { AccessToken } from 'livekit-server-sdk';
 import { BROADCAST_SCOPE, calculateReelParameters, FISH_CONFIG } from '../../shared/fishConfig.js';
-import { isSafeMovementPosition, movementViolation, MOVEMENT_RULES, normalizeRotation } from '../../shared/movement.js';
+import { isSafeMovementPosition, movementViolation, MOVEMENT_RULES, normalizeRotation, shortestAngleDelta } from '../../shared/movement.js';
 import { RESUME_GRACE_MS, Rooms } from './rooms.js';
 import { rollSpecies, rollWeight } from './fishing.js';
 import type { CatchEntry, FastestSlayerRecord, JukeboxTrack, Player, PlayerSnapshot, Room } from './types.js';
@@ -33,6 +33,8 @@ import { updateHouseGhost } from './houseGhost.js';
 import { BOWLING_CONFIG, type BowlingSnapshot } from '../../shared/bowlingConfig.js';
 import { BowlingGame, type BowlingEvent } from './bowling.js';
 import { getHouseDoorWorldPosition, getHouseSeat, HOUSE_CONFIG, HOUSE_SEAT_USE_RADIUS, isInsideHouseBounds, isNearAccessCardSpot, isNearHouseJukebox, isNearMiddlePartition, isNearToiletDoor, type HouseSnapshot } from '../../shared/houseConfig.js';
+import { GARAGE_CAR_COLORS, GARAGE_CONFIG, getGarageDoorWorldPosition, isInsideGarageWorld, isNearGarageRaceRegister, SEPANG_CAR_BODIES, type GarageSnapshot } from '../../shared/garageConfig.js';
+import { advanceSepangProgress, getDistanceToSepangTrack, getSepangBoostPads, getSepangGridSlotPose, getSepangItemBoxPositions, getSepangTrackTangent, isInsideSepangBounds, isInsideSepangStadiumBounds, isSepangForwardDirection, SEPANG_CONFIG, SEPANG_TRACK_POINTS, type SepangItemType, type SepangRaceSnapshot, type SepangRacerSnapshot } from '../../shared/sepangConfig.js';
 import { initializeFileLogging } from './logger.js';
 import { isPlayerEmoji } from '../../shared/emojiReactions.js';
 import { SHOP_SLOTS } from '../../shared/shop.js';
@@ -1118,7 +1120,7 @@ function dropPlayerStone(room: Room, player: Player): void {
 
 function startArenaParty(room: Room, party: ArenaParty, now: number): ArenaInstance | null {
   const members = party.memberIds.map((id) => room.players.get(id));
-  if (members.some((player) => !player || player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle')) return null;
+  if (members.some((player) => !player || player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inGarage || player.inPhotobooth || player.fishing !== 'idle')) return null;
   const leader = room.players.get(party.leaderId);
   if (!leader || Math.hypot(leader.x - WORLD_CONFIG.crocodilePortal.x, leader.z - WORLD_CONFIG.crocodilePortal.z) > WORLD_CONFIG.crocodilePortal.useRadius) return null;
   const readyMembers = members as Player[];
@@ -1224,6 +1226,334 @@ function leaveHouse(room: Room, player: Player, now: number, caughtByGhost = fal
     broadcast(room, { type: 'room_announcement', message: `👻 ${player.name} was caught by the office ghost!` });
   }
   send(player.socket, { type: 'houseExit', position: { x: player.x, z: player.z, facing: player.facing }, caughtByGhost, serverTime: now });
+}
+
+const SEPANG_ITEMS: readonly SepangItemType[] = ['nitro', 'oil', 'shockwave', 'shield'];
+const SEPANG_BOT_NAMES = [
+  'Sepang Bot', 'Apex Bot', 'Turbo Bot', 'K1 Rival',
+  'Slick Bot', 'Drift King', 'Night Wing', 'Pole Ace',
+];
+
+function stepSepangBots(room: Room, now: number, dt: number): void {
+  if (room.sepangRace.status !== 'racing' || room.sepangRace.bots.size === 0) return;
+  const pts = SEPANG_TRACK_POINTS;
+  const count = pts.length;
+  const boostPads = getSepangBoostPads();
+  const leaderHumanProgress = Math.max(0, ...[...room.sepangRace.racers.values()].map((r) => r.progress));
+
+  for (const bot of room.sepangRace.bots.values()) {
+    if (bot.finished) {
+      // Coast past the checkered finish line before slowing down
+      const pastLine = bot.x < 0;
+      const targetCoast = pastLine ? 0 : 24;
+      bot.speed += (targetCoast - bot.speed) * Math.min(1, dt * 3.0);
+      bot.x += Math.sin(bot.facing) * bot.speed * dt;
+      bot.z += Math.cos(bot.facing) * bot.speed * dt;
+      continue;
+    }
+
+    const { nearestIndex } = getDistanceToSepangTrack(bot.x, bot.z);
+    // Keep cursor moving forward around the loop (don't snap backwards across start/finish)
+    if (nearestIndex >= bot.trackCursor || bot.trackCursor - nearestIndex > count * 0.7) {
+      bot.trackCursor = nearestIndex;
+    }
+
+    const targetIdx = (bot.trackCursor + 3) % count;
+    const pt = pts[targetIdx];
+    const { tx, tz, yaw: yawHere } = getSepangTrackTangent(bot.trackCursor);
+    const { yaw: yawAhead } = getSepangTrackTangent((bot.trackCursor + 6) % count);
+    const cornerAngle = Math.abs(shortestAngleDelta(yawHere, yawAhead));
+
+    const nx = -tz;
+    const nz = tx;
+    const goalX = pt.x + nx * bot.laneOffset;
+    const goalZ = pt.z + nz * bot.laneOffset;
+    const dx = goalX - bot.x;
+    const dz = goalZ - bot.z;
+
+    for (const pad of boostPads) {
+      if (Math.hypot(bot.x - pad.x, bot.z - pad.z) <= 4.5) {
+        bot.boostUntil = Math.max(bot.boostUntil, now + 1500);
+      }
+    }
+
+    for (let hi = room.sepangRace.hazards.length - 1; hi >= 0; hi--) {
+      const h = room.sepangRace.hazards[hi];
+      if (now < h.expiresAt && Math.hypot(bot.x - h.x, bot.z - h.z) <= 3.2) {
+        bot.spinUntil = now + 900;
+        room.sepangRace.hazards.splice(hi, 1);
+        break;
+      }
+    }
+
+    const spinning = now < bot.spinUntil;
+    const slowed = now < bot.slowUntil;
+    const gapBehind = leaderHumanProgress - bot.progress;
+    // Use straight-line turbo like a human holding Shift, plus extra catch-up if behind
+    if (!spinning && cornerAngle < 0.25 && now >= bot.boostUntil && Math.random() < 0.08) {
+      bot.boostUntil = now + 1400;
+    }
+    const rubberBand = gapBehind > 0.35 ? Math.min(14, gapBehind * 7) : gapBehind < -2.0 ? -3 : 0;
+    const cornerFactor = cornerAngle > 0.55 ? 0.84 : 1;
+    const boosting = now < bot.boostUntil;
+    const desiredSpeed = spinning
+      ? 0
+      : (boosting ? 69 : (bot.targetSpeed + rubberBand) * cornerFactor) * (slowed ? 0.56 : 1);
+    bot.speed += (desiredSpeed - bot.speed) * Math.min(1, dt * 5.5);
+    const desiredYaw = Math.atan2(dx, dz);
+    bot.facing = spinning
+      ? normalizeRotation(bot.facing + 9 * dt)
+      : normalizeRotation(bot.facing + shortestAngleDelta(bot.facing, desiredYaw) * Math.min(1, dt * 8.5));
+    bot.x += Math.sin(bot.facing) * bot.speed * dt;
+    bot.z += Math.cos(bot.facing) * bot.speed * dt;
+
+    // Car-to-car collision against human racers & other bots (mutual impact)
+    for (const racer of room.sepangRace.racers.values()) {
+      const member = room.players.get(racer.playerId);
+      if (!member) continue;
+      const cdx = bot.x - member.x;
+      const cdz = bot.z - member.z;
+      const cdist = Math.hypot(cdx, cdz);
+      if (cdist > 0.001 && cdist < 2.65) {
+        const nx = cdx / cdist;
+        const nz = cdz / cdist;
+        const push = (2.65 - cdist) * 0.75;
+        bot.x += nx * push;
+        bot.z += nz * push;
+        const impactSpeed = Math.abs(member.garageSpeed - bot.speed) + Math.abs(member.garageSpeed) * 0.35;
+        if (impactSpeed > 18 && now >= bot.spinUntil) {
+          bot.spinUntil = now + 850;
+          bot.speed *= 0.55;
+        } else {
+          bot.facing = normalizeRotation(bot.facing + (nx * Math.cos(bot.facing) - nz * Math.sin(bot.facing)) * 0.45);
+          bot.speed *= 0.72;
+        }
+        if (bot.speed - member.garageSpeed > 18 && now >= racer.shieldUntil && now >= member.garageSpinUntil) {
+          member.garageSpinUntil = now + 700;
+        }
+      }
+    }
+    for (const other of room.sepangRace.bots.values()) {
+      if (other.id === bot.id) continue;
+      const cdx = bot.x - other.x;
+      const cdz = bot.z - other.z;
+      const cdist = Math.hypot(cdx, cdz);
+      if (cdist > 0.001 && cdist < 2.55) {
+        const nx = cdx / cdist;
+        const nz = cdz / cdist;
+        const push = (2.55 - cdist) * 0.55;
+        bot.x += nx * push;
+        bot.z += nz * push;
+        other.x -= nx * push;
+        other.z -= nz * push;
+        if (Math.abs(bot.speed - other.speed) > 16) {
+          other.spinUntil = Math.max(other.spinUntil, now + 700);
+        }
+        bot.speed *= 0.82;
+        other.speed *= 0.82;
+      }
+    }
+
+    const prevLap = bot.lap;
+    const nextProg = advanceSepangProgress(bot, bot.x, bot.z, room.sepangRace.raceStartedAt, now, room.sepangRace.totalLaps);
+    bot.lap = nextProg.lap;
+    bot.checkpoint = nextProg.checkpoint;
+    bot.progress = nextProg.progress;
+    bot.finished = nextProg.finished;
+    bot.finishTimeMs = nextProg.finishTimeMs;
+    if (bot.lap > prevLap) {
+      const lapMs = Math.max(1000, now - bot.lapStartedAt);
+      bot.lapStartedAt = now;
+      if (bot.bestLapMs === null || lapMs < bot.bestLapMs) bot.bestLapMs = lapMs;
+      if (!room.sepangRace.fastestLap || lapMs < room.sepangRace.fastestLap.lapMs) {
+        room.sepangRace.fastestLap = { playerName: bot.name, lapMs };
+      }
+    }
+  }
+}
+
+function buildSepangRaceSnapshot(room: Room, now = Date.now()): SepangRaceSnapshot {
+  const racersList: SepangRacerSnapshot[] = [];
+  for (const [playerId, state] of room.sepangRace.racers) {
+    const member = room.players.get(playerId);
+    if (!member || !member.inGarage || !member.inGarageCircuit || member.disconnectedAt !== null) {
+      room.sepangRace.racers.delete(playerId);
+      continue;
+    }
+    racersList.push({
+      playerId,
+      name: member.name,
+      color: member.color,
+      carColor: member.garageCarColor,
+      isBot: false,
+      gridSlot: state.gridSlot,
+      lap: state.lap,
+      checkpoint: state.checkpoint,
+      progress: state.progress,
+      finished: state.finished,
+      finishTimeMs: state.finishTimeMs,
+      bestLapMs: state.bestLapMs,
+      heldItem: state.heldItem,
+      shieldUntil: state.shieldUntil,
+      rank: 1,
+    });
+  }
+  for (const bot of room.sepangRace.bots.values()) {
+    racersList.push({
+      playerId: bot.id,
+      name: bot.name,
+      color: bot.color,
+      carColor: bot.carColor,
+      isBot: true,
+      gridSlot: bot.gridSlot,
+      lap: bot.lap,
+      checkpoint: bot.checkpoint,
+      progress: bot.progress,
+      finished: bot.finished,
+      finishTimeMs: bot.finishTimeMs,
+      bestLapMs: bot.bestLapMs,
+      heldItem: null,
+      shieldUntil: 0,
+      rank: 1,
+    });
+  }
+  racersList.sort((a, b) => {
+    if (a.finished && b.finished) return (a.finishTimeMs ?? 0) - (b.finishTimeMs ?? 0);
+    if (a.finished !== b.finished) return a.finished ? -1 : 1;
+    return b.progress - a.progress;
+  });
+  racersList.forEach((entry, idx) => {
+    entry.rank = idx + 1;
+  });
+  const humanCount = racersList.filter((r) => !r.isBot).length;
+  if (humanCount === 0 && room.sepangRace.status !== 'waiting') {
+    room.sepangRace.status = 'waiting';
+    room.sepangRace.countdownEndsAt = 0;
+    room.sepangRace.raceStartedAt = 0;
+    room.sepangRace.bots.clear();
+    room.sepangRace.hazards = [];
+  }
+  return {
+    status: room.sepangRace.status,
+    totalLaps: room.sepangRace.totalLaps,
+    countdownEndsAt: room.sepangRace.countdownEndsAt,
+    raceStartedAt: room.sepangRace.raceStartedAt,
+    racers: racersList,
+    itemBoxes: room.sepangRace.itemBoxes.map((b) => ({ id: b.id, x: b.x, z: b.z, active: now >= b.respawnAt })),
+    hazards: room.sepangRace.hazards.filter((h) => now < h.expiresAt).map((h) => ({ id: h.id, x: h.x, z: h.z, ownerId: h.ownerId })),
+    trackRecord: room.sepangRace.trackRecord,
+    fastestLap: room.sepangRace.fastestLap,
+  };
+}
+
+function garageSnapshot(room: Room, now = Date.now(), forCircuit = false): GarageSnapshot {
+  const circuitRace = buildSepangRaceSnapshot(room, now);
+  const players = [...room.players.values()]
+    .filter((entry) => entry.inGarage && entry.disconnectedAt === null && entry.inGarageCircuit === forCircuit)
+    .map((entry) => ({
+      playerId: entry.id,
+      name: entry.name,
+      color: entry.color,
+      carColor: entry.garageCarColor,
+      carBody: entry.garageCarBody,
+      x: entry.x,
+      z: entry.z,
+      facing: entry.facing,
+      speed: entry.garageSpeed,
+      boosting: now < entry.garageBoostUntil,
+      boostUntil: entry.garageBoostUntil,
+      spinUntil: entry.garageSpinUntil,
+      slowUntil: entry.garageSlowUntil,
+      steering: entry.garageSteering,
+      hornAt: entry.garageHornAt,
+      hasPet: entry.hasPet,
+      equipped: { ...entry.shop.equipped },
+    }));
+  if (forCircuit) {
+    for (const bot of room.sepangRace.bots.values()) {
+      players.push({
+        playerId: bot.id,
+        name: bot.name,
+        color: bot.color,
+        carColor: bot.carColor,
+        carBody: SEPANG_CAR_BODIES[bot.gridSlot % SEPANG_CAR_BODIES.length],
+        x: bot.x,
+        z: bot.z,
+        facing: bot.facing,
+        speed: bot.speed,
+        boosting: now < bot.boostUntil,
+        boostUntil: bot.boostUntil,
+        spinUntil: bot.spinUntil,
+        slowUntil: bot.slowUntil,
+        steering: 0,
+        hornAt: 0,
+        hasPet: false,
+        equipped: { body: null, head: null, feet: null, rodSkin: null, bobber: null, held: null, chair: null },
+      });
+    }
+  }
+  return {
+    roomId: room.id,
+    serverTime: now,
+    players,
+    exitGate: { ...GARAGE_CONFIG.exitGate },
+    inCircuit: forCircuit,
+    circuitSummary: {
+      status: circuitRace.status,
+      participantCount: circuitRace.racers.filter((r) => !r.isBot).length,
+      totalLaps: circuitRace.totalLaps,
+    },
+    circuitRace: forCircuit ? circuitRace : null,
+  };
+}
+
+function broadcastGarageSnapshot(room: Room, now = Date.now(), exclude?: WebSocket): void {
+  let openSnapshot: GarageSnapshot | null = null;
+  let circuitSnapshot: GarageSnapshot | null = null;
+  for (const entry of room.players.values()) {
+    if (!entry.inGarage || entry.disconnectedAt !== null || entry.socket === exclude) continue;
+    if (entry.inGarageCircuit) {
+      circuitSnapshot ??= garageSnapshot(room, now, true);
+      send(entry.socket, { type: 'garageState', garage: circuitSnapshot });
+    } else {
+      openSnapshot ??= garageSnapshot(room, now, false);
+      send(entry.socket, { type: 'garageState', garage: openSnapshot });
+    }
+  }
+}
+
+function removeFromSepangCircuit(room: Room, player: Player): void {
+  player.inGarageCircuit = false;
+  room.sepangRace.racers.delete(player.id);
+  if (room.sepangRace.racers.size === 0) {
+    room.sepangRace.status = 'waiting';
+    room.sepangRace.countdownEndsAt = 0;
+    room.sepangRace.raceStartedAt = 0;
+  }
+}
+
+function leaveGarage(room: Room, player: Player, now: number): void {
+  if (!player.inGarage) return;
+  removeFromSepangCircuit(room, player);
+  player.garageCircuitReturnPosition = null;
+  player.inGarage = false;
+  player.garageSpeed = 0;
+  player.garageSteering = 0;
+  player.garageBoostUntil = 0;
+  const fallback = getGarageDoorWorldPosition();
+  const returnPosition = player.garageReturnPosition ?? { x: fallback.x, z: fallback.z, facing: fallback.outwardFacing };
+  player.x = returnPosition.x;
+  player.z = returnPosition.z;
+  player.facing = returnPosition.facing;
+  player.garageReturnPosition = null;
+  player.moving = false;
+  player.velocityX = 0;
+  player.velocityZ = 0;
+  player.lastMoveAt = now;
+  broadcastGarageSnapshot(room, now);
+  const returned = rooms.snapshot(room).find((entry) => entry.id === player.id);
+  if (returned) broadcast(room, { type: 'player_joined', player: returned, serverTime: now });
+  send(player.socket, { type: 'garageExit', position: { x: player.x, z: player.z, facing: player.facing }, serverTime: now });
 }
 
 function publishArenaEvents(room: Room, arena: ArenaInstance, events: ArenaEvent[], now: number): void {
@@ -1350,7 +1680,7 @@ function awardBowlingReward(room: Room, playerId: string, kind: 'first-strike' |
 
 function startBowlingGame(room: Room, members: Player[], now: number, isSolo: boolean): BowlingGame | null {
   if (!members.length || members.length > BOWLING_CONFIG.maxPlayers) return null;
-  if (members.some((player) => player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id)) return null;
+  if (members.some((player) => player.disconnectedAt !== null || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inGarage || player.inPhotobooth || player.fishing !== 'idle' || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id)) return null;
   const game = new BowlingGame(randomUUID(), members, now, isSolo, isSolo ? members[0].bowlingBestScore : 0);
   bowlingGames.set(game.id, { roomId: room.id, game });
   for (const member of members) {
@@ -2197,7 +2527,7 @@ wss.on('connection', (socket) => {
     }
 
     if (message.type === 'houseEnter') {
-      if (player.inHouse || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle'
+      if (player.inHouse || player.inGarage || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle'
         || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
         send(socket, { type: 'notice', message: 'Finish your current activity before entering the house.' });
         return;
@@ -2325,6 +2655,438 @@ wss.on('connection', (socket) => {
       return;
     }
 
+    if (message.type === 'garageEnter') {
+      if (player.inGarage || player.inHouse || player.transport?.mounted || player.arenaInstanceId || player.bowlingInstanceId || player.inPhotobooth || player.fishing !== 'idle'
+        || player.seatedSeatId || player.ferrisSeatIndex !== null || room.theater.currentPresenterId === player.id) {
+        send(socket, { type: 'notice', message: 'Finish your current activity before entering the Mini Car Garage.' });
+        return;
+      }
+      const door = getGarageDoorWorldPosition();
+      const distance = Math.hypot(player.x - door.x, player.z - door.z);
+      if (distance > WORLD_CONFIG.garage.useRadius) {
+        send(socket, { type: 'notice', message: 'Walk closer to the Mini Car Garage entrance.' });
+        return;
+      }
+      const now = Date.now();
+      dropPlayerStone(room, player);
+      if (room.sepangRace.status === 'finished' || room.sepangRace.racers.size === 0) {
+        room.sepangRace.status = 'waiting';
+        room.sepangRace.countdownEndsAt = 0;
+        room.sepangRace.raceStartedAt = 0;
+        room.sepangRace.bots.clear();
+        room.sepangRace.hazards = [];
+        room.sepangRace.racers.clear();
+      }
+      const usedSlots = new Set([...room.sepangRace.racers.values()].map((r) => r.gridSlot));
+      let gridSlot = 0;
+      while (usedSlots.has(gridSlot) && gridSlot < SEPANG_CONFIG.maxRacers) gridSlot++;
+      const pose = getSepangGridSlotPose(gridSlot);
+      player.garageReturnPosition = { x: door.x, z: door.z, facing: door.outwardFacing };
+      player.inGarage = true;
+      player.inGarageCircuit = true;
+      player.garageCircuitReturnPosition = null;
+      player.x = pose.x;
+      player.z = pose.z;
+      player.facing = pose.facing;
+      player.garageSpeed = 0;
+      player.garageSteering = 0;
+      player.garageBoostUntil = 0;
+      player.garageSpinUntil = 0;
+      player.garageSlowUntil = 0;
+      player.moving = false;
+      player.velocityX = 0;
+      player.velocityZ = 0;
+      player.lastMoveAt = now;
+      if (room.sepangRace.status === 'waiting' && room.sepangRace.racers.size < SEPANG_CONFIG.maxRacers) {
+        room.sepangRace.racers.set(player.id, {
+          playerId: player.id,
+          gridSlot,
+          lap: 0,
+          checkpoint: 0,
+          progress: 0,
+          finished: false,
+          finishTimeMs: null,
+          lapStartedAt: now,
+          bestLapMs: null,
+          heldItem: null,
+          shieldUntil: 0,
+        });
+      }
+      broadcast(room, { type: 'player_left', playerId: player.id }, socket);
+      const snapshot = garageSnapshot(room, now, true);
+      send(socket, { type: 'garageEnter', garage: snapshot });
+      broadcastGarageSnapshot(room, now, socket);
+      return;
+    }
+
+    if (message.type === 'garageMove') {
+      if (!player.inGarage) return;
+      const now = Date.now();
+      if (player.inGarageCircuit && room.sepangRace.status === 'countdown') {
+        send(socket, { type: 'garageState', garage: garageSnapshot(room, now, true) });
+        return;
+      }
+      const nextX = Number(message.x);
+      const nextZ = Number(message.z);
+      const nextFacing = Number(message.facing);
+      const nextSpeed = Number(message.speed);
+      const nextSteering = Number(message.steering);
+      const elapsed = Math.max(0, Math.min((now - player.lastMoveAt) / 1000, 0.5));
+      const topAllowedSpeed = player.inGarageCircuit ? 72 : 36;
+      const maxDist = topAllowedSpeed * elapsed * 1.35 + 4.5;
+      const racerInCircuit = player.inGarageCircuit ? room.sepangRace.racers.get(player.id) : undefined;
+      const freeRoam = player.inGarageCircuit && (room.sepangRace.status === 'finished' || Boolean(racerInCircuit?.finished));
+      const inBounds = player.inGarageCircuit
+        ? (freeRoam ? isInsideSepangStadiumBounds(nextX, nextZ) : isInsideSepangBounds(nextX, nextZ))
+        : isInsideGarageWorld(nextX, nextZ, GARAGE_CONFIG.car.collisionRadius);
+      const valid = Number.isFinite(nextX) && Number.isFinite(nextZ) && Number.isFinite(nextFacing)
+        && Number.isFinite(nextSpeed) && Math.abs(nextSpeed) <= topAllowedSpeed
+        && inBounds
+        && Math.hypot(nextX - player.x, nextZ - player.z) <= maxDist;
+      if (!valid) {
+        send(socket, { type: 'garageState', garage: garageSnapshot(room, now, player.inGarageCircuit) });
+        return;
+      }
+      player.x = nextX;
+      player.z = nextZ;
+      player.facing = normalizeRotation(nextFacing);
+      player.garageSpeed = nextSpeed;
+      player.garageSteering = Number.isFinite(nextSteering) ? Math.max(-1, Math.min(1, nextSteering)) : 0;
+      player.garageBoostUntil = message.boosting ? Math.max(player.garageBoostUntil, now + 200) : player.garageBoostUntil;
+      player.moving = Math.abs(nextSpeed) > 0.05;
+      player.lastMoveAt = now;
+
+      if (player.inGarageCircuit && room.sepangRace.status === 'racing') {
+        const racer = room.sepangRace.racers.get(player.id);
+        if (racer && !racer.finished) {
+          const prevLap = racer.lap;
+          const nextProg = advanceSepangProgress(racer, player.x, player.z, room.sepangRace.raceStartedAt, now, room.sepangRace.totalLaps);
+          racer.lap = nextProg.lap;
+          racer.checkpoint = nextProg.checkpoint;
+          racer.progress = nextProg.progress;
+          racer.finished = nextProg.finished;
+          racer.finishTimeMs = nextProg.finishTimeMs;
+
+          // Best Lap, Fastest Lap & Room Track Record
+          if (racer.lap > prevLap) {
+            const lapMs = Math.max(1000, now - racer.lapStartedAt);
+            racer.lapStartedAt = now;
+            if (racer.bestLapMs === null || lapMs < racer.bestLapMs) {
+              racer.bestLapMs = lapMs;
+            }
+            if (!room.sepangRace.fastestLap || lapMs < room.sepangRace.fastestLap.lapMs) {
+              room.sepangRace.fastestLap = { playerName: player.name, lapMs };
+            }
+            if (!room.sepangRace.trackRecord || lapMs < room.sepangRace.trackRecord.lapMs) {
+              room.sepangRace.trackRecord = { playerName: player.name, lapMs };
+            }
+          }
+
+          if (racer.finished) {
+            const rankNow = [...room.sepangRace.racers.values(), ...room.sepangRace.bots.values()]
+              .filter((r) => r.finished).length;
+            const coinsReward = rankNow === 1 ? 50 : rankNow === 2 ? 30 : rankNow === 3 ? 15 : 10;
+            void persistentData.recordSepangReward(room.id, player.name, coinsReward).then((updatedShop) => {
+              if (!updatedShop) return;
+              player.shop = updatedShop;
+              send(socket, { type: 'shop_state', shop: updatedShop, items: inventoryStore.list(player.id) });
+              send(socket, { type: 'notice', message: `🏁 Finished #${rankNow}! Earned +${coinsReward} coins!` });
+            });
+          }
+
+          // Mystery Item Box Pickup
+          if (!racer.heldItem) {
+            for (const box of room.sepangRace.itemBoxes) {
+              if (now >= box.respawnAt && Math.hypot(player.x - box.x, player.z - box.z) <= 4.2) {
+                box.respawnAt = now + 6000;
+                racer.heldItem = SEPANG_ITEMS[Math.floor(Math.random() * SEPANG_ITEMS.length)];
+                break;
+              }
+            }
+          }
+
+          // Oil Slick Hazard Collision
+          if (now >= racer.shieldUntil) {
+            for (let hi = room.sepangRace.hazards.length - 1; hi >= 0; hi--) {
+              const hazard = room.sepangRace.hazards[hi];
+              if (now >= hazard.expiresAt) {
+                room.sepangRace.hazards.splice(hi, 1);
+                continue;
+              }
+              if (hazard.ownerId !== player.id && Math.hypot(player.x - hazard.x, player.z - hazard.z) <= 3.2) {
+                player.garageSpinUntil = now + 950;
+                room.sepangRace.hazards.splice(hi, 1);
+                break;
+              }
+            }
+          }
+
+          if ([...room.sepangRace.racers.values()].every((entry) => entry.finished)) {
+            room.sepangRace.status = 'finished';
+            broadcastGarageSnapshot(room, now);
+          }
+        }
+      }
+      return;
+    }
+
+    if (message.type === 'garageCircuitUseItem') {
+      if (!player.inGarage || !player.inGarageCircuit || room.sepangRace.status !== 'racing') return;
+      const racer = room.sepangRace.racers.get(player.id);
+      if (!racer || !racer.heldItem || racer.finished) return;
+      const now = Date.now();
+      const item = racer.heldItem;
+      racer.heldItem = null;
+
+      if (item === 'nitro') {
+        player.garageBoostUntil = Math.max(player.garageBoostUntil, now + 2200);
+      } else if (item === 'shield') {
+        racer.shieldUntil = now + 6000;
+      } else if (item === 'oil') {
+        room.sepangRace.hazards.push({
+          id: `oil-${now}-${Math.random().toString(36).slice(2, 6)}`,
+          x: player.x - Math.sin(player.facing) * 3.5,
+          z: player.z - Math.cos(player.facing) * 3.5,
+          ownerId: player.id,
+          expiresAt: now + 25_000,
+        });
+      } else if (item === 'shockwave') {
+        for (const [otherId, otherRacer] of room.sepangRace.racers) {
+          if (otherId === player.id || now < otherRacer.shieldUntil) continue;
+          const otherPlayer = room.players.get(otherId);
+          if (otherPlayer && Math.hypot(otherPlayer.x - player.x, otherPlayer.z - player.z) <= 34) {
+            otherPlayer.garageSlowUntil = now + 1800;
+          }
+        }
+        for (const bot of room.sepangRace.bots.values()) {
+          if (Math.hypot(bot.x - player.x, bot.z - player.z) <= 34) {
+            bot.slowUntil = now + 1800;
+          }
+        }
+      }
+      broadcastGarageSnapshot(room, now);
+      return;
+    }
+
+    if (message.type === 'garageCircuitEnter') {
+      if (!player.inGarage || player.inGarageCircuit) return;
+      if (!isNearGarageRaceRegister(player.x, player.z)) {
+        send(socket, { type: 'notice', message: 'Drive closer to the Car Race Register or Start/Finish arch to enter Sepang Circuit.' });
+        return;
+      }
+      if (room.sepangRace.status === 'countdown' || room.sepangRace.status === 'racing') {
+        send(socket, { type: 'notice', message: 'A Sepang Circuit race is already underway! Wait for it to finish.' });
+        return;
+      }
+      if (room.sepangRace.status === 'finished' || room.sepangRace.racers.size === 0) {
+        room.sepangRace.status = 'waiting';
+        room.sepangRace.countdownEndsAt = 0;
+        room.sepangRace.raceStartedAt = 0;
+        room.sepangRace.bots.clear();
+        room.sepangRace.hazards = [];
+        room.sepangRace.racers.clear();
+      }
+      if (room.sepangRace.racers.size >= SEPANG_CONFIG.maxRacers) {
+        send(socket, { type: 'notice', message: 'Sepang Circuit starting grid is full (max 8 drivers).' });
+        return;
+      }
+      const usedSlots = new Set([...room.sepangRace.racers.values()].map((r) => r.gridSlot));
+      let gridSlot = 0;
+      while (usedSlots.has(gridSlot) && gridSlot < SEPANG_CONFIG.maxRacers) gridSlot++;
+      const now = Date.now();
+      const pose = getSepangGridSlotPose(gridSlot);
+      player.garageCircuitReturnPosition = { x: player.x, z: player.z, facing: player.facing };
+      player.inGarageCircuit = true;
+      player.x = pose.x;
+      player.z = pose.z;
+      player.facing = pose.facing;
+      player.garageSpeed = 0;
+      player.garageSteering = 0;
+      player.garageBoostUntil = 0;
+      player.garageSpinUntil = 0;
+      player.garageSlowUntil = 0;
+      player.moving = false;
+      player.lastMoveAt = now;
+      room.sepangRace.racers.set(player.id, {
+        playerId: player.id,
+        gridSlot,
+        lap: 0,
+        checkpoint: 0,
+        progress: 0,
+        finished: false,
+        finishTimeMs: null,
+        lapStartedAt: now,
+        bestLapMs: null,
+        heldItem: null,
+        shieldUntil: 0,
+      });
+      send(socket, { type: 'garageState', garage: garageSnapshot(room, now, true) });
+      broadcastGarageSnapshot(room, now, socket);
+      return;
+    }
+
+    if (message.type === 'garageCircuitStart') {
+      if (!player.inGarage || !player.inGarageCircuit) return;
+      if (room.sepangRace.status !== 'waiting' && room.sepangRace.status !== 'finished') return;
+      const now = Date.now();
+      if (!room.sepangRace.racers.has(player.id) && room.sepangRace.racers.size < SEPANG_CONFIG.maxRacers) {
+        room.sepangRace.racers.set(player.id, {
+          playerId: player.id,
+          gridSlot: room.sepangRace.racers.size,
+          lap: 0,
+          checkpoint: 0,
+          progress: 0,
+          finished: false,
+          finishTimeMs: null,
+          lapStartedAt: now,
+          bestLapMs: null,
+          heldItem: null,
+          shieldUntil: 0,
+        });
+      }
+      if (room.sepangRace.racers.size === 0) return;
+      room.sepangRace.bots.clear();
+      room.sepangRace.hazards = [];
+      room.sepangRace.fastestLap = null;
+      room.sepangRace.itemBoxes = getSepangItemBoxPositions().map((b) => ({ ...b, respawnAt: 0 }));
+      const countdownEnds = now + SEPANG_CONFIG.countdownMs;
+      let slot = 0;
+      for (const racer of room.sepangRace.racers.values()) {
+        const member = room.players.get(racer.playerId);
+        if (!member) continue;
+        racer.gridSlot = slot++;
+        racer.lap = 0;
+        racer.checkpoint = 0;
+        racer.progress = 0;
+        racer.finished = false;
+        racer.finishTimeMs = null;
+        racer.lapStartedAt = countdownEnds;
+        racer.bestLapMs = null;
+        racer.heldItem = null;
+        racer.shieldUntil = 0;
+        const pose = getSepangGridSlotPose(racer.gridSlot);
+        member.x = pose.x;
+        member.z = pose.z;
+        member.facing = pose.facing;
+        member.garageSpeed = 0;
+        member.garageSteering = 0;
+        member.garageBoostUntil = 0;
+        member.garageSpinUntil = 0;
+        member.garageSlowUntil = 0;
+        member.lastMoveAt = now;
+      }
+      // Spawn 8 competitive AI rivals (up to maxRacers = 12 total grid slots)
+      const botsToSpawn = Math.min(8, SEPANG_CONFIG.maxRacers - slot);
+      for (let b = 0; b < botsToSpawn; b++) {
+        const botId = `sepang-bot-${slot}`;
+        const pose = getSepangGridSlotPose(slot);
+        room.sepangRace.bots.set(botId, {
+          id: botId,
+          name: SEPANG_BOT_NAMES[b % SEPANG_BOT_NAMES.length],
+          color: GARAGE_CAR_COLORS[(slot + 2) % GARAGE_CAR_COLORS.length],
+          carColor: (slot + 2) % GARAGE_CAR_COLORS.length,
+          gridSlot: slot,
+          x: pose.x,
+          z: pose.z,
+          facing: pose.facing,
+          speed: 0,
+          trackCursor: 0,
+          laneOffset: (b % 3 - 1) * 2.1,
+          targetSpeed: 54 + (b % 4) * 3,
+          lap: 0,
+          checkpoint: 0,
+          progress: 0,
+          finished: false,
+          finishTimeMs: null,
+          lapStartedAt: countdownEnds,
+          bestLapMs: null,
+          boostUntil: 0,
+          spinUntil: 0,
+          slowUntil: 0,
+        });
+        slot++;
+      }
+      room.sepangRace.status = 'countdown';
+      room.sepangRace.countdownEndsAt = countdownEnds;
+      room.sepangRace.raceStartedAt = countdownEnds;
+      broadcastGarageSnapshot(room, now);
+      return;
+    }
+
+    if (message.type === 'garageCircuitReset') {
+      if (!player.inGarage || !player.inGarageCircuit) return;
+      const now = Date.now();
+      room.sepangRace.bots.clear();
+      room.sepangRace.hazards = [];
+      room.sepangRace.fastestLap = null;
+      room.sepangRace.itemBoxes = getSepangItemBoxPositions().map((b) => ({ ...b, respawnAt: 0 }));
+      let slot = 0;
+      for (const racer of room.sepangRace.racers.values()) {
+        const member = room.players.get(racer.playerId);
+        if (!member) continue;
+        racer.gridSlot = slot++;
+        racer.lap = 0;
+        racer.checkpoint = 0;
+        racer.progress = 0;
+        racer.finished = false;
+        racer.finishTimeMs = null;
+        racer.lapStartedAt = now;
+        racer.bestLapMs = null;
+        racer.heldItem = null;
+        racer.shieldUntil = 0;
+        const pose = getSepangGridSlotPose(racer.gridSlot);
+        member.x = pose.x;
+        member.z = pose.z;
+        member.facing = pose.facing;
+        member.garageSpeed = 0;
+        member.garageSteering = 0;
+        member.garageBoostUntil = 0;
+        member.garageSpinUntil = 0;
+        member.garageSlowUntil = 0;
+        member.lastMoveAt = now;
+      }
+      room.sepangRace.status = 'waiting';
+      room.sepangRace.countdownEndsAt = 0;
+      room.sepangRace.raceStartedAt = 0;
+      broadcastGarageSnapshot(room, now);
+      return;
+    }
+
+    if (message.type === 'garageCircuitExit') {
+      leaveGarage(room, player, Date.now());
+      return;
+    }
+
+    if (message.type === 'garageColor') {
+      if (!player.inGarage) return;
+      const requested = typeof message.color === 'number' && Number.isInteger(message.color)
+        ? ((message.color % GARAGE_CAR_COLORS.length) + GARAGE_CAR_COLORS.length) % GARAGE_CAR_COLORS.length
+        : (player.garageCarColor + 1) % GARAGE_CAR_COLORS.length;
+      player.garageCarColor = requested;
+      broadcastGarageSnapshot(room, Date.now());
+      return;
+    }
+
+    if (message.type === 'garageBody') {
+      if (!player.inGarage) return;
+      const idx = SEPANG_CAR_BODIES.indexOf(player.garageCarBody);
+      player.garageCarBody = SEPANG_CAR_BODIES[(idx + 1) % SEPANG_CAR_BODIES.length];
+      broadcastGarageSnapshot(room, Date.now());
+      return;
+    }
+
+    if (message.type === 'garageHonk') {
+      if (!player.inGarage) return;
+      player.garageHornAt = Date.now();
+      broadcastGarageSnapshot(room, player.garageHornAt);
+      return;
+    }
+
+    if (message.type === 'garageExit') {
+      leaveGarage(room, player, Date.now());
+      return;
+    }
+
     if (typeof message.type === 'string' && /^(flappy|space|dino):/.test(message.type)) {
       const game = message.type.startsWith('dino:') ? 'dino' : message.type.startsWith('space:') ? 'space' : 'flappy';
       const field = game === 'dino' ? 'dinoBest' : game === 'space' ? 'spaceBest' : 'flappyBest';
@@ -2371,7 +3133,7 @@ wss.on('connection', (socket) => {
     }
     const officeJukeboxMessage = message.type === 'jukebox:enqueue' || message.type === 'jukebox:enqueue-library'
       || message.type === 'jukebox:skip' || message.type === 'jukebox:ended' || message.type === 'jukebox:failed';
-    if ((player.arenaInstanceId || player.bowlingInstanceId || (player.inHouse && !officeJukeboxMessage)) && message.type !== 'chat') return;
+    if ((player.arenaInstanceId || player.bowlingInstanceId || player.inGarage || (player.inHouse && !officeJukeboxMessage)) && message.type !== 'chat') return;
 
     const canQueueJukebox = () => player.inHouse
       ? isNearHouseJukebox(player.x, player.z, 1)
@@ -3032,6 +3794,19 @@ wss.on('connection', (socket) => {
       departing.houseReturnPosition = null;
       broadcastHouseSnapshot(existingRoom, Date.now(), socket);
     }
+    if (departing?.inGarage && existingRoom) {
+      departing.inGarage = false;
+      departing.garageSpeed = 0;
+      departing.garageSteering = 0;
+      departing.garageBoostUntil = 0;
+      const fallback = getGarageDoorWorldPosition();
+      const returnPosition = departing.garageReturnPosition ?? { x: fallback.x, z: fallback.z, facing: fallback.outwardFacing };
+      departing.x = returnPosition.x;
+      departing.z = returnPosition.z;
+      departing.facing = returnPosition.facing;
+      departing.garageReturnPosition = null;
+      broadcastGarageSnapshot(existingRoom, Date.now(), socket);
+    }
     if (departing?.fishing === 'fighting' && existingRoom) {
       broadcast(existingRoom, { type: 'reel_state', playerId: departing.id, active: false }, socket);
     }
@@ -3265,6 +4040,12 @@ setInterval(() => {
   for (const room of rooms.all()) {
     updateHouseGhost(room, now, (player, message) => send(player.socket, { type: 'notice', message }), (player) => leaveHouse(room, player, now, true));
     broadcastHouseSnapshot(room, now);
+    if (room.sepangRace.status === 'countdown' && now >= room.sepangRace.countdownEndsAt) {
+      room.sepangRace.status = 'racing';
+      room.sepangRace.raceStartedAt = now;
+    }
+    stepSepangBots(room, now, 0.05);
+    broadcastGarageSnapshot(room, now);
   }
 }, 50);
 

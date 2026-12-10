@@ -29,6 +29,7 @@ export interface PersistentGameDataStore {
   recordCrocodileVictory(roomId: string, playerName: string, encounterId: string): Promise<{ count: number; shop: ShopPlayerData } | null>;
   sellTrophy(roomId: string, playerName: string, encounterId: string): Promise<ShopPlayerData | null>;
   recordBowlingBestScore(roomId: string, playerName: string, score: number): Promise<number>;
+  recordSepangReward(roomId: string, playerName: string, coins: number): Promise<ShopPlayerData | null>;
   recordCatch(roomId: string, playerName: string, entry: CatchEntry, item: CatchRecord): Promise<void>;
   recordJunk(roomId: string, playerName: string, item: CatchRecord): Promise<void>;
   releaseFish(roomId: string, playerName: string, catchId: string): Promise<boolean>;
@@ -113,6 +114,16 @@ export class JsonGameDataStore implements PersistentGameDataStore {
       draft.shop.coins = (draft.shop.coins ?? 0) + coins;
       recordTransaction(draft.shop as ShopPlayerData, 'minigame-reward', game === 'dinoBest' ? 'dinosaur-runner' : game === 'spaceBest' ? 'space-impact-3' : 'flappy-bird', 1, coins);
       return { best: score, coins };
+    });
+  }
+
+  recordSepangReward(roomId: string, playerName: string, coins: number): Promise<ShopPlayerData | null> {
+    if (!Number.isFinite(coins) || coins <= 0) return Promise.resolve(null);
+    return this.updateEconomy(roomId, playerName, (draft) => {
+      draft.shop = normalizeShopData(draft.shop);
+      draft.shop.coins = (draft.shop.coins ?? 0) + coins;
+      recordTransaction(draft.shop as ShopPlayerData, 'minigame-reward', 'sepang-race', 1, coins);
+      return draft.shop as ShopPlayerData;
     });
   }
   private data: StoredGameData = { version: 1, rooms: {} };

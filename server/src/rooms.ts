@@ -5,6 +5,8 @@ import { createWeatherSnapshot } from '../../shared/weatherConfig.js';
 import { createChickenFlock } from './chickens.js';
 import { WORLD_CONFIG } from '../../shared/worldConfig.js';
 import { getHouseDoorWorldPosition } from '../../shared/houseConfig.js';
+import { getGarageDoorWorldPosition } from '../../shared/garageConfig.js';
+import { getSepangItemBoxPositions, SEPANG_CONFIG } from '../../shared/sepangConfig.js';
 import { defaultShopData } from './shop.js';
 
 const COLORS = ['#f07853', '#5c9ee8', '#e6b84b', '#a978d1', '#4cb89b', '#e37eae', '#7eb653', '#e08a43'];
@@ -21,7 +23,7 @@ export class Rooms {
          state: 'ground' as const, carriedBy: null, flight: null, chickenHitId: null, respawnAt: null,
        }]));
        const createdAt = Date.now();
-        room = { id: roomId, players: new Map(), leaderboard: [], personalBests: new Map(), fishingProfiles: new Map(), stones, campfireCooking: null, campfireReserved: false, weather: createWeatherSnapshot('clear', createdAt), chickens: createChickenFlock(createdAt), crocodileScores: new Map(), fastestSlayer: null, jukebox: { current: null, queue: [], skipVotes: new Set(), emptySince: null }, theater: { currentPresenterId: null, presenterName: null, mode: 'none', pdfUrl: null, currentPage: 1, freeBrowse: false }, seatOccupancy: new Map(), ferrisWheelStartedAt: createdAt, houseMiddlePartitionOpen: false, houseToiletDoorOpen: false, houseGhost: { active: false, x: 0, z: 0, facing: 0, huntEndsAt: 0, nextHuntAt: 0, lastTickAt: createdAt, currentNode: 9 }, islandVisitorSettings: new Map() };
+        room = { id: roomId, players: new Map(), leaderboard: [], personalBests: new Map(), fishingProfiles: new Map(), stones, campfireCooking: null, campfireReserved: false, weather: createWeatherSnapshot('clear', createdAt), chickens: createChickenFlock(createdAt), crocodileScores: new Map(), fastestSlayer: null, jukebox: { current: null, queue: [], skipVotes: new Set(), emptySince: null }, theater: { currentPresenterId: null, presenterName: null, mode: 'none', pdfUrl: null, currentPage: 1, freeBrowse: false }, seatOccupancy: new Map(), ferrisWheelStartedAt: createdAt, houseMiddlePartitionOpen: false, houseToiletDoorOpen: false, houseGhost: { active: false, x: 0, z: 0, facing: 0, huntEndsAt: 0, nextHuntAt: 0, lastTickAt: createdAt, currentNode: 9 }, islandVisitorSettings: new Map(), sepangRace: { status: 'waiting', totalLaps: SEPANG_CONFIG.totalLaps, countdownEndsAt: 0, raceStartedAt: 0, trackRecord: null, fastestLap: null, itemBoxes: getSepangItemBoxPositions().map((b) => ({ ...b, respawnAt: 0 })), hazards: [], bots: new Map(), racers: new Map() } };
        this.rooms.set(roomId, room);
     } else if (room.players.size === 0) room.weather = createWeatherSnapshot('clear', Date.now());
     if (room.players.size === 0 && room.jukebox.emptySince !== null) {
@@ -62,6 +64,21 @@ export class Rooms {
             existing.z = returnPosition.z;
             existing.facing = returnPosition.facing;
             existing.houseReturnPosition = null;
+          }
+          if (existing.inGarage) {
+            existing.inGarage = false;
+            existing.inGarageCircuit = false;
+            existing.garageCircuitReturnPosition = null;
+            room.sepangRace.racers.delete(existing.id);
+            existing.garageSpeed = 0;
+            existing.garageSteering = 0;
+            existing.garageBoostUntil = 0;
+            const fallback = getGarageDoorWorldPosition();
+            const returnPosition = existing.garageReturnPosition ?? { x: fallback.x, z: fallback.z, facing: fallback.outwardFacing };
+            existing.x = returnPosition.x;
+            existing.z = returnPosition.z;
+            existing.facing = returnPosition.facing;
+            existing.garageReturnPosition = null;
           }
         existing.lastMoveSeq = 0;
         existing.lastMoveAt = now;
@@ -116,6 +133,18 @@ export class Rooms {
       houseSeatId: null,
       hasHouseAccessCard: false,
       houseReturnPosition: null,
+      inGarage: false,
+      inGarageCircuit: false,
+      garageCarColor: index % 8,
+      garageCarBody: 'roadster',
+      garageSpeed: 0,
+      garageSteering: 0,
+      garageBoostUntil: 0,
+      garageSpinUntil: 0,
+      garageSlowUntil: 0,
+      garageHornAt: 0,
+      garageReturnPosition: null,
+      garageCircuitReturnPosition: null,
       islandOwnerName: null,
       islandReturnPosition: null,
       inPhotobooth: false,
@@ -205,7 +234,7 @@ export class Rooms {
   }
 
   snapshot(room: Room, includeHoldingFish = true, includeSpeaking = true, includeHoldingPainting = includeHoldingFish): PlayerSnapshot[] {
-    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && !player.inHouse && player.islandOwnerName === null).map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking, shop, chairSeated }) => ({
+    return [...room.players.values()].filter((player) => player.arenaInstanceId === null && player.bowlingInstanceId === null && !player.inHouse && !player.inGarage && player.islandOwnerName === null).map(({ id, name, color, x, z, facing, fishing, cast, carryingStoneId, holdingFish, holdingPainting, moving, inPhotobooth, painting, seatedSeatId, ferrisSeatIndex, ferrisSlot, ferrisRideStartedAt, ferrisExitQueued, chickenScore, crocodilesSlain, hasPet, speaking, shop, chairSeated }) => ({
       id, name, color, x, z, facing, fishing, cast, carryingStoneId,
       inPhotobooth,
       painting,

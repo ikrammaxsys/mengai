@@ -149,6 +149,11 @@ export class Minimap {
     context.beginPath(); context.moveTo(house.x - 5.8, house.y - 2.2); context.lineTo(house.x, house.y - 7); context.lineTo(house.x + 5.8, house.y - 2.2); context.closePath();
     context.fillStyle = '#c4654a'; context.fill(); context.stroke();
 
+    const garage = point(WORLD_CONFIG.garage.x, WORLD_CONFIG.garage.z);
+    context.fillStyle = '#e6ebf2'; context.fillRect(garage.x - 5, garage.y - 3.5, 10, 7);
+    context.strokeStyle = '#e84a5f'; context.lineWidth = 1.5; context.strokeRect(garage.x - 5, garage.y - 3.5, 10, 7);
+    context.fillStyle = '#2e3846'; context.fillRect(garage.x - 3, garage.y - 1.5, 6, 3);
+
     const campfire = point(WORLD_CONFIG.campfire.x, WORLD_CONFIG.campfire.z);
     context.beginPath(); context.arc(campfire.x, campfire.y, 12, 0, Math.PI * 2);
     context.fillStyle = 'rgba(232, 137, 74, .22)'; context.fill();

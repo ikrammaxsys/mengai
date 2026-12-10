@@ -6,6 +6,8 @@ import type { WeatherSnapshot } from '../../shared/weatherConfig.js';
 import type { ChickenAgent, ChickenSnapshot } from '../../shared/chickenConfig.js';
 import type { ShopEquipped, ShopPlayerData } from './shop.js';
 import type { TransportState } from '../../shared/transport.js';
+import type { SepangItemType, SepangRaceStatus, SepangTrackRecord } from '../../shared/sepangConfig.js';
+import type { SepangCarBody } from '../../shared/garageConfig.js';
 
 export type FishingState = 'idle' | 'casting' | 'waiting' | 'bite' | 'fighting' | 'reeling';
 
@@ -119,6 +121,18 @@ export interface Player {
   houseSeatId: string | null;
   hasHouseAccessCard: boolean;
   houseReturnPosition: { x: number; z: number; facing: number } | null;
+  inGarage: boolean;
+  inGarageCircuit: boolean;
+  garageCarColor: number;
+  garageCarBody: SepangCarBody;
+  garageSpeed: number;
+  garageSteering: number;
+  garageBoostUntil: number;
+  garageSpinUntil: number;
+  garageSlowUntil: number;
+  garageHornAt: number;
+  garageReturnPosition: { x: number; z: number; facing: number } | null;
+  garageCircuitReturnPosition: { x: number; z: number; facing: number } | null;
   islandOwnerName: string | null;
   islandReturnPosition: { x: number; z: number } | null;
   inPhotobooth: boolean;
@@ -188,6 +202,53 @@ export interface Room {
     currentNode: number;
   };
   islandVisitorSettings: Map<string, unknown>;
+  sepangRace: {
+    status: SepangRaceStatus;
+    totalLaps: number;
+    countdownEndsAt: number;
+    raceStartedAt: number;
+    trackRecord: SepangTrackRecord | null;
+    fastestLap: SepangTrackRecord | null;
+    itemBoxes: Array<{ id: string; x: number; z: number; respawnAt: number }>;
+    hazards: Array<{ id: string; x: number; z: number; ownerId: string; expiresAt: number }>;
+    bots: Map<string, {
+      id: string;
+      name: string;
+      color: string;
+      carColor: number;
+      gridSlot: number;
+      x: number;
+      z: number;
+      facing: number;
+      speed: number;
+      trackCursor: number;
+      laneOffset: number;
+      targetSpeed: number;
+      lap: number;
+      checkpoint: number;
+      progress: number;
+      finished: boolean;
+      finishTimeMs: number | null;
+      lapStartedAt: number;
+      bestLapMs: number | null;
+      boostUntil: number;
+      spinUntil: number;
+      slowUntil: number;
+    }>;
+    racers: Map<string, {
+      playerId: string;
+      gridSlot: number;
+      lap: number;
+      checkpoint: number;
+      progress: number;
+      finished: boolean;
+      finishTimeMs: number | null;
+      lapStartedAt: number;
+      bestLapMs: number | null;
+      heldItem: SepangItemType | null;
+      shieldUntil: number;
+    }>;
+  };
 }
 
 export interface TheaterRoomState {

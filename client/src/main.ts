@@ -11,6 +11,7 @@ import { clearShopPreview, productCard, shopButton, shopIcon, shopPrice, shopSel
 import { Minimap } from './minimap';
 import { ArenaView } from './arenaView';
 import { HouseView } from './houseView';
+import { GarageView } from './garageView';
 import { FlappyBirdUI } from './flappyBirdUI';
 import { BowlingNet } from './bowlingNet';
 import { BowlingMode } from './bowlingMode';
@@ -20,6 +21,7 @@ import { ReelGame } from './reelGame';
 import { MOVEMENT_RULES, shortestAngleDelta, stepMovement } from '../../shared/movement';
 import { ARENA_CONFIG, type ArenaSnapshot } from '../../shared/arenaConfig';
 import { getHouseDoorWorldPosition, HOUSE_CONFIG, type HouseSnapshot } from '../../shared/houseConfig';
+import { GARAGE_CONFIG, getGarageDoorWorldPosition, type GarageSnapshot } from '../../shared/garageConfig';
 import { WORLD_CONFIG } from '../../shared/worldConfig';
 import { isWeatherType, WEATHER_CONFIG, type WeatherSnapshot, type WeatherType } from '../../shared/weatherConfig';
 import { VoiceClient, type VoiceConnectionStatus } from './voice';
@@ -106,6 +108,8 @@ const houseOverlay = document.querySelector<HTMLElement>('#house-overlay')!;
 const houseJukeboxPrompt = document.querySelector<HTMLButtonElement>('#house-jukebox-prompt')!;
 houseJukeboxPrompt.addEventListener('click', openJukebox);
 const housePrompt = document.querySelector<HTMLButtonElement>('#house-prompt')!;
+const garageOverlay = document.querySelector<HTMLElement>('#garage-overlay')!;
+const garagePrompt = document.querySelector<HTMLButtonElement>('#garage-prompt')!;
 const arenaVictoryPanel = document.querySelector<HTMLElement>('#arena-victory')!;
 const arenaDefeatedPanel = document.querySelector<HTMLElement>('#arena-defeated')!;
 const bowlingResultsPanel = document.querySelector<HTMLElement>('#bowling-results')!;
@@ -381,9 +385,11 @@ let reconnectAttempt = 0;
 let reconnecting = false;
 let arenaMode = false;
 let houseMode = false;
+let garageMode = false;
 let portalPromptDismissedUntilExit = false;
 let lastArenaMoveAt = 0;
 let lastHouseMoveAt = 0;
+let lastGarageInputAt = 0;
 let lastFerrisRiding = false;
 let firstPersonView = false;
 let selfId = '';
@@ -398,6 +404,17 @@ const arenaView = new ArenaView(arenaOverlay, {
 const houseView = new HouseView(houseOverlay, {
   leave: () => network.leaveHouse(),
   interactArcade: (game) => arcadeFor(game).open(),
+});
+const garageView = new GarageView(garageOverlay, {
+  leave: () => network.leaveGarage(),
+  cycleColor: () => network.cycleGarageColor(),
+  cycleBody: () => network.cycleGarageBody(),
+  honk: () => network.honkGarage(),
+  enterCircuit: () => network.enterGarageCircuit(),
+  startCircuit: () => network.startGarageCircuit(),
+  resetCircuit: () => network.resetGarageCircuit(),
+  exitCircuit: () => network.exitGarageCircuit(),
+  useCircuitItem: () => network.useGarageCircuitItem(),
 });
 function createArcade(game: 'flappy' | 'space' | 'dino'): FlappyBirdUI {
   return new FlappyBirdUI(
@@ -430,7 +447,10 @@ function nearbyArcade(): FlappyBirdUI {
   return houseView.isNearDinosaurArcade() ? dinosaurArcade : houseView.isNearSpaceArcade() ? spaceArcade : arcade;
 }
 housePrompt.addEventListener('click', () => {
-  if (joined && !houseMode && !arenaMode && !bowlingMode.isActive && isNearHouseDoor()) network.enterHouse();
+  if (joined && !houseMode && !garageMode && !arenaMode && !bowlingMode.isActive && isNearHouseDoor()) network.enterHouse();
+});
+garagePrompt.addEventListener('click', () => {
+  if (joined && !garageMode && !houseMode && !arenaMode && !bowlingMode.isActive && isNearGarageDoor()) network.enterGarage();
 });
 let bowlingNet: BowlingNet | null = null;
 const bowlingMode = new BowlingMode({
@@ -793,6 +813,12 @@ function isNearHouseDoor(): boolean {
   return Math.hypot(position.x - door.x, position.z - door.z) <= WORLD_CONFIG.house.useRadius;
 }
 
+function isNearGarageDoor(): boolean {
+  const position = scene.getPosition();
+  const door = getGarageDoorWorldPosition();
+  return Math.hypot(position.x - door.x, position.z - door.z) <= WORLD_CONFIG.garage.useRadius;
+}
+
 function enterHouseMap(snapshot: HouseSnapshot): void {
   houseMode = true;
   theater.setOccluded(true);
@@ -824,6 +850,32 @@ function exitHouseMap(position?: { x: number; z: number; facing: number }, caugh
     showHitFlash();
     showToast('👻 The office ghost caught you! Respawned outside.');
   }
+}
+
+function enterGarageMap(snapshot: GarageSnapshot): void {
+  garageMode = true;
+  theater.setOccluded(true);
+  jukebox.close();
+  garagePrompt.classList.add('hidden');
+  housePrompt.classList.add('hidden');
+  portalPrompt.classList.add('hidden');
+  cancelMouseTurn();
+  keys.clear();
+  setOpenSidePanel(null);
+  if (isPhotoboothMode) exitPhotobooth();
+  lastGarageInputAt = 0;
+  appRoot.classList.add('in-garage');
+  cancelCameraOrbit();
+  garageView.enter(snapshot, selfId);
+}
+
+function exitGarageMap(position?: { x: number; z: number; facing: number }): void {
+  garageMode = false;
+  theater.setOccluded(false);
+  garageView.close();
+  appRoot.classList.remove('in-garage');
+  keys.clear();
+  if (position) scene.setLocalMotion(position.x, position.z, position.facing);
 }
 
 function enterBowlingLane(game: import('../../shared/bowlingConfig').BowlingSnapshot): void {
@@ -988,7 +1040,7 @@ function hasForwardInput(): boolean { return input.hasForwardInput; }
 
 function togglePaintingMode(): void {
   if (roomPlayers.get(selfId)?.transport?.mounted) return;
-  if (!joined || arenaMode || houseMode || bowlingMode.isActive || reelGame || scene.fishingState() !== 'idle'
+  if (!joined || arenaMode || houseMode || garageMode || bowlingMode.isActive || reelGame || scene.fishingState() !== 'idle'
     || isPhotoboothMode || jukebox.isOpen || theater.isFocused || theater.isMenuOpen
     || scene.seatedSeatId || scene.isFerrisRiding) {
     showToast('You cannot open the easel right now.');
@@ -1019,6 +1071,12 @@ function performPrimaryAction(): void {
   if (arenaMode) {
     if (arenaView.isNearExit()) network.leaveArena();
     else network.arenaStoneAction();
+    return;
+  }
+  if (garageMode) {
+    if (garageView.isNearExit()) network.leaveGarage();
+    else if (garageView.isNearRaceRegister()) network.enterGarageCircuit();
+    else network.honkGarage();
     return;
   }
   if (houseMode && houseView.isNearArcade()) {
@@ -1052,6 +1110,7 @@ function performPrimaryAction(): void {
   if (isNearFerris() && scene.ferrisBoardingReady) { network.boardFerrisWheel(); return; }
   if (isNearJukebox()) { openJukebox(); return; }
   if (isNearHouseDoor()) { network.enterHouse(); return; }
+  if (isNearGarageDoor()) { network.enterGarage(); return; }
   if (isNearShop()) { openShop(); return; }
   if (isNearPhotobooth()) { enterPhotobooth(); return; }
   if (theater.isNearby) { theater.openMenu(); return; }
@@ -1064,7 +1123,7 @@ function performSecondaryAction(): void {
   if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (reelGame) { reelGame.setHeld(true); return; }
-  if (arenaMode || houseMode || bowlingMode.isActive) return;
+  if (arenaMode || houseMode || garageMode || bowlingMode.isActive) return;
   const state = scene.fishingState();
   if (state === 'idle') {
     if (scene.carryingStoneId(selfId)) { showToast('Put the stone down first (Throw).'); return; }
@@ -1104,11 +1163,13 @@ let qualityPreference: QualityPreference = mobileSettings.quality;
 function touchControlMode(): TouchUiMode {
   if (arenaMode) return 'arena';
   if (houseMode) return 'house';
+  if (garageMode) return 'house';
   if (bowlingMode.isActive) return 'bowling';
   return 'world';
 }
 
 function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: string } {
+  if (garageMode) return { primary: garageView.isNearExit() ? 'Exit' : garageView.isNearRaceRegister() ? 'Circuit' : 'Honk', secondary: 'Turbo' };
   if (mode === 'bowling') return { primary: bowlingMode.isCharging ? 'Release' : 'Throw', secondary: '' };
   if (mode === 'arena') return { primary: arenaView.isNearExit() ? 'Leave' : 'Stone', secondary: '' };
   if (mode === 'house') {
@@ -1144,6 +1205,7 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
     else if (isNearFerris() && scene.ferrisBoardingReady) primary = 'Board';
     else if (isNearJukebox()) primary = 'Jukebox';
     else if (isNearHouseDoor()) primary = 'Enter';
+    else if (isNearGarageDoor()) primary = 'Garage';
     else if (isNearShop()) primary = 'Shop';
     else if (isNearPhotobooth()) primary = 'Photo';
     else if (theater.isNearby) primary = 'Theater';
@@ -2995,6 +3057,9 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       houseMode = false;
       appRoot.classList.remove('in-house');
       houseView.close();
+      garageMode = false;
+      appRoot.classList.remove('in-garage');
+      garageView.close();
       economyHudHome.prepend(economyHud);
       if (bowlingMode.isActive) bowlingMode.handleExit('reconnect');
       appRoot.classList.remove('in-bowling');
@@ -3313,6 +3378,9 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
     houseEntered: (house) => enterHouseMap(house),
     houseState: (house) => houseView.receive(house),
     houseExited: (position, caughtByGhost) => exitHouseMap(position, caughtByGhost),
+    garageEntered: (garage) => enterGarageMap(garage),
+    garageState: (garage) => garageView.receive(garage),
+    garageExited: (position) => exitGarageMap(position),
     bowlingEntered: (game) => enterBowlingLane(game),
     bowlingState: (game) => bowlingMode.receive(game),
     bowlingPartyState: (party) => bowlingMode.handlePartyState(party),
@@ -3340,6 +3408,7 @@ function join(room: string, name: string, isReconnectAttempt = false): void {
       bowlingMode.clearSocial();
       appRoot.classList.remove('in-bowling');
       if (houseMode) exitHouseMap();
+      if (garageMode) exitGarageMap();
       currentArenaParty = null;
       incomingArenaInvites.clear();
       renderArenaParty();
@@ -3565,16 +3634,18 @@ document.addEventListener('pointerlockerror', () => showToast('Mouse look could 
 
 const keyNames: Record<string, string> = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', ' ': 'space' };
 function activeOrbitCamera() {
-  return houseMode ? houseView.avatarCamera : scene.avatarCamera;
+  return garageMode ? garageView.avatarCamera : houseMode ? houseView.avatarCamera : scene.avatarCamera;
 }
 
 function cancelCameraOrbit(): void {
   scene.avatarCamera.cancel();
   houseView.avatarCamera.cancel();
+  garageView.avatarCamera.cancel();
 }
 
 function canOrbitCamera(): boolean {
-  return joined && !isPageHidden && !arenaMode && !bowlingMode.isActive && !reelGame && (houseMode ? houseView.avatarOrbitAvailable : scene.avatarOrbitAvailable)
+  return joined && !isPageHidden && !arenaMode && !bowlingMode.isActive && !reelGame
+    && (garageMode ? garageView.avatarOrbitAvailable : houseMode ? houseView.avatarOrbitAvailable : scene.avatarOrbitAvailable)
     && !theater.isFocused && !theater.isMenuOpen && !jukebox.isOpen && !paintingController.isActive() && !isPhotoboothMode
     && !openSidePanel && !hud.classList.contains('dock-open')
     && [shopModal, settingsPanel, voicePanel, expandedMap, whatsNew].every((panel) => panel.classList.contains('hidden'))
@@ -3584,7 +3655,8 @@ function canOrbitCamera(): boolean {
 
 function hasOrbitKeyboardFocus(): boolean {
   return document.activeElement === gameCanvas || document.activeElement === document.body
-    || (houseMode && document.activeElement === houseView.renderer.domElement);
+    || (houseMode && document.activeElement === houseView.renderer.domElement)
+    || (garageMode && document.activeElement === garageView.renderer.domElement);
 }
 
 gameCanvas.addEventListener('wheel', (event) => {
@@ -3790,6 +3862,54 @@ window.addEventListener('keydown', (event) => {
     interactWithFerris();
     return;
   }
+  if (garageMode) {
+    if (event.key === 'Enter' && joined && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
+      event.preventDefault();
+      if (chatPanel.classList.contains('hidden')) setChatOpen(true);
+      chatInput.focus();
+      return;
+    }
+    if (key === 'e' && joined && !event.repeat && garageView.isNearExit()) {
+      event.preventDefault();
+      network.leaveGarage();
+      return;
+    }
+    if (key === 'e' && joined && !event.repeat && garageView.isNearRaceRegister()) {
+      event.preventDefault();
+      network.enterGarageCircuit();
+      return;
+    }
+    if (key === 'c' && joined && !event.repeat) {
+      event.preventDefault();
+      network.cycleGarageColor();
+      return;
+    }
+    if (key === 'v' && joined && !event.repeat) {
+      event.preventDefault();
+      network.cycleGarageBody();
+      return;
+    }
+    if (key === 'h' && joined && !event.repeat) {
+      event.preventDefault();
+      network.honkGarage();
+      return;
+    }
+    if (key === 'f' && joined && !event.repeat && garageView.isInCircuit()) {
+      event.preventDefault();
+      network.useGarageCircuitItem();
+      return;
+    }
+    if (key === 'r' && joined && !event.repeat && garageView.isInCircuit()) {
+      event.preventDefault();
+      network.startGarageCircuit();
+      return;
+    }
+    if (['w', 'a', 's', 'd', 'shift', 'space'].includes(key) || event.key.startsWith('Arrow')) {
+      event.preventDefault();
+      if (!event.repeat) keys.add(key);
+    }
+    return;
+  }
   if (houseMode) {
     if (event.key === 'Enter' && joined && !(event.target instanceof HTMLInputElement) && !(event.target instanceof HTMLTextAreaElement)) {
       if (houseView.isNearArcade()) {
@@ -3848,9 +3968,14 @@ window.addEventListener('keydown', (event) => {
     if (event.key === ' ' || event.key.startsWith('Arrow')) event.preventDefault();
     return;
   }
-  if (key === 'e' && joined && !event.repeat && !arenaMode && !bowlingMode.isActive && isNearHouseDoor()) {
+  if (key === 'e' && joined && !event.repeat && !arenaMode && !garageMode && !bowlingMode.isActive && isNearHouseDoor()) {
     event.preventDefault();
     network.enterHouse();
+    return;
+  }
+  if (key === 'e' && joined && !event.repeat && !arenaMode && !houseMode && !bowlingMode.isActive && isNearGarageDoor()) {
+    event.preventDefault();
+    network.enterGarage();
     return;
   }
   if (key === 'e' && joined && !event.repeat && theater.isNearby) {
@@ -4063,7 +4188,19 @@ function animate(now: number): void {
     drawReel(snapshot);
     if (reelGame.result !== 'active') finishReel(reelGame.result === 'success');
   }
-  if (joined && !arenaMode && !houseMode && !inBowling) scene.stepCorrection(delta);
+  if (joined && !arenaMode && !houseMode && !garageMode && !inBowling) scene.stepCorrection(delta);
+  if (joined && garageMode) {
+    const blocked = isPageHidden || (!chatPanel.classList.contains('hidden') && document.activeElement === chatInput);
+    const forward = blocked ? 0 : input.forward;
+    const turn = blocked ? 0 : input.turn;
+    const boost = !blocked && (keys.has('shift') || input.isHeld('secondary'));
+    const brake = !blocked && keys.has('space');
+    const pose = garageView.drive({ forward, turn, boost, brake }, delta);
+    if (pose && now - lastGarageInputAt >= GARAGE_CONFIG.snapshotIntervalMs) {
+      network.moveGarage(pose.x, pose.z, pose.facing, pose.speed, pose.boosting, pose.steering);
+      lastGarageInputAt = now;
+    }
+  }
   if (joined && houseMode && !reelGame) {
     const arcadeOpen = arcade.isOpen || spaceArcade.isOpen || dinosaurArcade.isOpen;
     if (arcadeOpen) mouseTurnRemaining = 0;
@@ -4099,14 +4236,14 @@ function animate(now: number): void {
       lastArenaMoveAt = now;
     }
   }
-  if (joined && !houseMode && roomPlayers.get(selfId)?.transport?.mounted) {
+  if (joined && !houseMode && !garageMode && roomPlayers.get(selfId)?.transport?.mounted) {
     if (now - lastTransportInputAt >= 50) {
       const blocked = !shopModal.classList.contains('hidden') || isPageHidden;
       network.transportInput(blocked ? 0 : input.forward, blocked ? 0 : input.turn,
         !blocked && (keys.has('shift') || input.isHeld('secondary')), blocked || keys.has('space'));
       lastTransportInputAt = now;
     }
-  } else if (joined && !paintingController.isActive() && !arenaMode && !houseMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {
+  } else if (joined && !paintingController.isActive() && !arenaMode && !houseMode && !garageMode && !inBowling && !theater.isFocused && !isPhotoboothMode && !jukebox.isOpen && !reelGame && !scene.seatedSeatId && !scene.isFerrisRiding && scene.fishingState() === 'idle') {
     let forward = input.forward;
     const stickTurn = input.turn;
     let turn = stickTurn;
@@ -4129,11 +4266,11 @@ function animate(now: number): void {
     scene.setLocalMotion(next.x, next.z, next.rotY);
   }
   const mounted = roomPlayers.get(selfId)?.transport?.mounted === true;
-  const showTransportPrompt = joined && !arenaMode && !houseMode && !inBowling && !touchUiActive && !reelGame
+  const showTransportPrompt = joined && !arenaMode && !houseMode && !garageMode && !inBowling && !touchUiActive && !reelGame
     && !paintingController.isActive() && shopModal.classList.contains('hidden') && (mounted || nearOwnTransport());
   transportPrompt.classList.toggle('hidden', !showTransportPrompt);
   transportPromptLabel.textContent = mounted ? 'Dismount' : 'Mount';
-  if (joined && !arenaMode && !houseMode && !inBowling && now - lastMinimapRenderAt >= 66) {
+  if (joined && !arenaMode && !houseMode && !garageMode && !inBowling && now - lastMinimapRenderAt >= 66) {
     lastMinimapRenderAt = now;
     minimap.render(now, scene.mapPlayers());
   }
@@ -4144,12 +4281,13 @@ function animate(now: number): void {
       jukebox.setDistance(houseView.distanceToJukebox());
       syncMusicDuck();
     }
-    if (arenaMode || houseMode || inBowling) {
+    if (arenaMode || houseMode || garageMode || inBowling) {
       theater.setNearby(false);
       seatPrompt.classList.add('hidden');
       photoboothPrompt.classList.add('hidden');
       jukeboxPrompt.classList.add('hidden');
       housePrompt.classList.add('hidden');
+      garagePrompt.classList.add('hidden');
       shopPrompt.classList.add('hidden');
       fishPrompt.classList.add('hidden');
       portalPrompt.classList.add('hidden');
@@ -4188,6 +4326,10 @@ function animate(now: number): void {
       housePrompt.classList.toggle('hidden', !nearHouse);
       const houseLabel = housePrompt.querySelector('span');
       if (houseLabel) houseLabel.textContent = touchUiActive ? 'Tap to enter House' : 'Press E to enter House';
+      const nearGarage = !isPhotoboothMode && !jukebox.isOpen && !reelGame && fishing === 'idle' && !theater.isFocused && !theater.isMenuOpen && isNearGarageDoor();
+      garagePrompt.classList.toggle('hidden', !nearGarage);
+      const garageLabel = garagePrompt.querySelector('span');
+      if (garageLabel) garageLabel.textContent = touchUiActive ? 'Tap to enter Mini Car Garage' : 'Press E to enter Mini Car Garage';
       shopPrompt.classList.toggle('hidden', !isNearShop() || !shopModal.classList.contains('hidden'));
       const position = scene.getPosition();
       jukebox.setDistance(Math.hypot(position.x - WORLD_CONFIG.jukebox.x, position.z - WORLD_CONFIG.jukebox.z));
@@ -4204,13 +4346,14 @@ function animate(now: number): void {
     photoboothPrompt.classList.add('hidden');
     jukeboxPrompt.classList.add('hidden');
     housePrompt.classList.add('hidden');
+    garagePrompt.classList.add('hidden');
     ferrisPrompt.classList.add('hidden');
     photoboothEnter.disabled = true;
     portalPrompt.classList.add('hidden');
     bowlingMode.updateProximity(scene.getPosition(), false);
   }
   catchPopup.classList.toggle('hidden', !fishArt.render(now));
-  scene.setLocalDanceBlocked(arenaMode || houseMode || inBowling || isPhotoboothMode || theater.isFocused || theater.isMenuOpen || jukebox.isOpen || reelGame !== null
+  scene.setLocalDanceBlocked(arenaMode || houseMode || garageMode || inBowling || isPhotoboothMode || theater.isFocused || theater.isMenuOpen || jukebox.isOpen || reelGame !== null
     || !chatPanel.classList.contains('hidden') || !backpackPanel.classList.contains('hidden') || !leaderboardPanel.classList.contains('hidden')
     || !fishViewerRoot.classList.contains('hidden') || !catchPopup.classList.contains('hidden') || !expandedMap.classList.contains('hidden')
     || !voicePanel.classList.contains('hidden') || !arenaPartyPanel.classList.contains('hidden')
@@ -4218,6 +4361,7 @@ function animate(now: number): void {
   if (inBowling) bowlingMode.render(Date.now() + serverClockOffset, delta);
   else if (arenaMode) arenaView.render(Date.now() + serverClockOffset, delta);
   else if (houseMode) houseView.render(Date.now() + serverClockOffset, delta);
+  else if (garageMode) garageView.render(Date.now() + serverClockOffset, delta);
   else scene.render(delta);
   syncTouchUi();
   input.endFrame();

@@ -192,6 +192,55 @@ button:disabled { opacity: .65; cursor: wait; transform: none; }
 #app.in-house #leaderboard-ui, #app.in-house #backpack-ui, #app.in-house #catch-popup,
 #app.in-house #big-catch-banner, #app.in-house #fish-viewer { display: none !important; }
 #app.in-house #chat-ui { z-index: 95; }
+.garage-overlay { position: fixed; z-index: 88; inset: 0; overflow: hidden; background: #1e293b; color: #f8fafc; }
+.garage-canvas-host { position: absolute; inset: 0; }
+.garage-canvas-host canvas { display: block; width: 100%; height: 100%; }
+.garage-name-labels { position: absolute; z-index: 1; inset: 0; pointer-events: none; overflow: hidden; }
+.garage-name-labels .name-label { padding: 3px 8px; border: 1px solid rgba(255,255,255,.8); border-radius: 99px; background: rgba(15,23,42,.85); color: #f8fafc; box-shadow: 0 2px 7px rgba(0,0,0,.28); }
+.garage-horn-badge { margin-bottom: 2px; padding: 2px 6px; border-radius: 99px; background: #f59e0b; color: #1e293b; font-size: 9px; font-weight: 800; }
+.garage-hud { position: absolute; z-index: 2; inset: 0; pointer-events: none; }
+.garage-topbar { position: absolute; top: 14px; left: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; pointer-events: auto; }
+.garage-badge { display: flex; flex-direction: column; gap: 2px; padding: 8px 13px; border: 1px solid rgba(255,255,255,.22); border-radius: 12px; background: rgba(15,23,42,.78); backdrop-filter: blur(6px); }
+.garage-badge strong { font-size: 13px; color: #f8fafc; }
+.garage-badge span { font-size: 10px; color: #cbd5e1; }
+.garage-action-button { height: 34px; padding: 0 12px; border: 1px solid rgba(255,255,255,.25); border-radius: 10px; background: rgba(30,41,59,.88); color: #f8fafc; font-size: 11px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.22); }
+.garage-action-button:hover { background: rgba(51,65,85,.95); }
+.garage-leave-button { height: 34px; padding: 0 13px; border: 1px solid rgba(255,255,255,.3); border-radius: 10px; background: rgba(232,74,95,.92); color: #fff8ef; font-size: 11px; font-weight: 700; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.22); }
+.garage-leave-button:hover { background: #f43f5e; }
+.garage-speedometer { position: absolute; right: 18px; bottom: 20px; display: flex; align-items: baseline; gap: 5px; padding: 10px 16px; border: 1px solid rgba(56,189,248,.4); border-radius: 14px; background: rgba(15,23,42,.82); backdrop-filter: blur(6px); box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.garage-speedometer strong { font-size: 26px; font-variant-numeric: tabular-nums; color: #38bdf8; line-height: 1; }
+.garage-speedometer span { font-size: 11px; font-weight: 700; color: #cbd5e1; }
+.garage-controls { position: absolute; left: 50%; bottom: 16px; margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(15,23,42,.78); color: #e2e8f0; font-size: 10px; transform: translateX(-50%); white-space: nowrap; }
+.garage-exit-prompt { position: absolute; left: 50%; bottom: 54px; padding: 8px 14px; border: 1px solid rgba(52,211,153,.55); border-radius: 999px; background: rgba(6,78,59,.92); color: #ecfdf5; font-size: 11px; font-weight: 700; transform: translateX(-50%); }
+.garage-exit-prompt kbd { padding: 2px 5px; border-radius: 4px; background: rgba(255,255,255,.2); font: inherit; font-size: 9px; }
+.garage-race-prompt { position: absolute; left: 50%; bottom: 54px; padding: 9px 16px; border: 1px solid rgba(251,191,36,.65); border-radius: 999px; background: rgba(120,53,15,.92); color: #fef3c7; font-size: 12px; font-weight: 700; transform: translateX(-50%); pointer-events: auto; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.32); }
+.garage-race-prompt kbd { padding: 2px 5px; border-radius: 4px; background: rgba(255,255,255,.2); font: inherit; font-size: 9px; }
+.garage-circuit-panel { position: absolute; z-index: 12; top: 14px; right: 14px; width: 250px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid rgba(255,255,255,.22); border-radius: 14px; background: rgba(15,23,42,.84); backdrop-filter: blur(8px); pointer-events: auto; box-shadow: 0 10px 26px rgba(0,0,0,.34); }
+.garage-circuit-header { display: flex; flex-direction: column; gap: 2px; }
+.garage-circuit-header strong { font-size: 13px; color: #f8fafc; }
+.garage-circuit-header span { font-size: 11px; color: #fbbf24; font-weight: 700; }
+.garage-circuit-record { font-size: 10px; color: #38bdf8; }
+.garage-health-row { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 10px; color: #cbd5e1; }
+.garage-health-track { flex: 1; height: 6px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; }
+.garage-health-fill { height: 100%; border-radius: 99px; background: #10b981; transition: width .12s linear, background-color .15s; }
+.garage-circuit-item { flex: 1; height: 34px; padding: 0 10px; border: 1px solid rgba(251,191,36,.75); border-radius: 10px; background: linear-gradient(135deg, #f59e0b, #d97706); color: #1e293b; font-size: 11px; font-weight: 800; cursor: pointer; }
+.garage-drift-badge { position: absolute; right: 18px; bottom: 72px; padding: 5px 12px; border-radius: 999px; background: rgba(234,88,12,.92); color: #fff7ed; font-size: 11px; font-weight: 800; letter-spacing: .04em; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+.garage-circuit-standings { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; }
+.garage-circuit-standings li { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 8px; background: rgba(30,41,59,.75); font-size: 11px; }
+.garage-circuit-standings li.is-self { border: 1px solid rgba(56,189,248,.6); background: rgba(14,116,144,.32); }
+.garage-circuit-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.garage-circuit-start { flex: 1; height: 34px; padding: 0 12px; border: 1px solid rgba(52,211,153,.6); border-radius: 10px; background: #10b981; color: #052e16; font-size: 12px; font-weight: 800; cursor: pointer; }
+.garage-circuit-start:hover { background: #34d399; }
+.garage-circuit-minimap { position: absolute; left: 16px; bottom: 48px; border: 1px solid rgba(255,255,255,.25); border-radius: 12px; background: rgba(15,23,42,.82); backdrop-filter: blur(6px); box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+.garage-rear-mirror-frame { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 250px; height: 74px; border: 2px solid rgba(226,232,240,.85); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.45), inset 0 0 0 1px rgba(15,23,42,.6); pointer-events: none; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 3px; }
+.garage-rear-mirror-frame span { padding: 1px 6px; border-radius: 4px; background: rgba(15,23,42,.72); color: #cbd5e1; font-size: 9px; font-weight: 800; letter-spacing: .08em; }
+.garage-wrong-way { position: absolute; left: 50%; top: 102px; transform: translateX(-50%); padding: 8px 20px; border: 2px solid #fca5a5; border-radius: 999px; background: rgba(185,28,28,.92); color: #fff; font-size: 16px; font-weight: 900; letter-spacing: .08em; box-shadow: 0 8px 22px rgba(0,0,0,.4); animation: wrong-way-pulse .65s ease-in-out infinite alternate; }
+@keyframes wrong-way-pulse { from { transform: translateX(-50%) scale(1); } to { transform: translateX(-50%) scale(1.06); } }
+.garage-circuit-countdown { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); padding: 14px 28px; border-radius: 18px; background: rgba(15,23,42,.85); border: 2px solid #fbbf24; color: #fef08a; font-size: 38px; font-weight: 900; letter-spacing: 0.04em; text-shadow: 0 4px 16px rgba(0,0,0,.5); }
+#app.in-garage #game, #app.in-garage #hud, #app.in-garage #name-labels, #app.in-garage #hit-flash,
+#app.in-garage #leaderboard-ui, #app.in-garage #backpack-ui, #app.in-garage #catch-popup,
+#app.in-garage #big-catch-banner, #app.in-garage #fish-viewer { display: none !important; }
+#app.in-garage #chat-ui { z-index: 95; }
 .name-label { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; width: max-content; text-align: center; transform: translate(-50%, -100%); color: #47574f; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .name-label-row { position: relative; display: flex; align-items: center; justify-content: center; }
 .player-name-box { display: inline-flex; align-items: center; justify-content: center; padding: 3px 8px; border: 1px solid rgba(255,255,255,.82); border-radius: 99px; background: rgba(239,242,236,.96); box-shadow: 0 2px 7px rgba(29,59,54,.16); text-align: center; }

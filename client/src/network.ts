@@ -5,6 +5,7 @@ import type { ChickenSnapshot } from '../../shared/chickenConfig';
 import type { ArenaSnapshot } from '../../shared/arenaConfig';
 import type { BowlingSnapshot } from '../../shared/bowlingConfig';
 import type { HouseSnapshot } from '../../shared/houseConfig';
+import type { GarageSnapshot } from '../../shared/garageConfig';
 import type { SavedPainting } from '../../shared/painting';
 import type { SaleQuote, ShopConfig, ShopPlayerData } from '../../shared/shop';
 import type { TransportState } from '../../shared/transport';
@@ -271,6 +272,9 @@ type Handlers = {
   houseEntered: (house: HouseSnapshot) => void;
   houseState: (house: HouseSnapshot) => void;
   houseExited: (position: { x: number; z: number; facing: number }, caughtByGhost?: boolean) => void;
+  garageEntered: (garage: GarageSnapshot) => void;
+  garageState: (garage: GarageSnapshot) => void;
+  garageExited: (position: { x: number; z: number; facing: number }) => void;
   bowlingEntered: (game: BowlingSnapshot) => void;
   bowlingState: (game: BowlingSnapshot) => void;
   bowlingPartyState: (party: BowlingPartyState) => void;
@@ -460,6 +464,9 @@ export class Network {
         case 'houseEnter': this.handlers.houseEntered(message.house as HouseSnapshot); break;
         case 'houseState': this.handlers.houseState(message.house as HouseSnapshot); break;
         case 'houseExit': this.handlers.houseExited((message.position as { x: number; z: number; facing: number }) ?? { x: 0, z: 0, facing: 0 }, Boolean(message.caughtByGhost)); break;
+        case 'garageEnter': this.handlers.garageEntered(message.garage as GarageSnapshot); break;
+        case 'garageState': this.handlers.garageState(message.garage as GarageSnapshot); break;
+        case 'garageExit': this.handlers.garageExited((message.position as { x: number; z: number; facing: number }) ?? { x: 0, z: 0, facing: 0 }); break;
         case 'bowlingEnter': this.handlers.bowlingEntered(message.game as BowlingSnapshot); break;
         case 'bowlingState': this.handlers.bowlingState(message.game as BowlingSnapshot); break;
         case 'bowlingPartyState': this.handlers.bowlingPartyState(message as unknown as BowlingPartyState); break;
@@ -660,6 +667,19 @@ export class Network {
   pickupHouseCard(): void { this.send({ type: 'housePickupCard' }); }
   toggleHouseToiletDoor(): void { this.send({ type: 'houseToggleToiletDoor' }); }
   leaveHouse(fromDoor = false): void { this.send({ type: 'houseLeave', fromDoor }); }
+  enterGarage(): void { this.send({ type: 'garageEnter' }); }
+  moveGarage(x: number, z: number, facing: number, speed: number, boosting: boolean, steering: number): void {
+    this.send({ type: 'garageMove', x, z, facing, speed, boosting, steering });
+  }
+  cycleGarageColor(color?: number): void { this.send({ type: 'garageColor', color }); }
+  cycleGarageBody(): void { this.send({ type: 'garageBody' }); }
+  honkGarage(): void { this.send({ type: 'garageHonk' }); }
+  leaveGarage(): void { this.send({ type: 'garageExit' }); }
+  enterGarageCircuit(): void { this.send({ type: 'garageCircuitEnter' }); }
+  startGarageCircuit(): void { this.send({ type: 'garageCircuitStart' }); }
+  resetGarageCircuit(): void { this.send({ type: 'garageCircuitReset' }); }
+  exitGarageCircuit(): void { this.send({ type: 'garageCircuitExit' }); }
+  useGarageCircuitItem(): void { this.send({ type: 'garageCircuitUseItem' }); }
   startBowlingSolo(): void { this.send({ type: 'bowlingStartSolo' }); }
   createBowlingParty(): void { this.send({ type: 'bowlingPartyCreate' }); }
   inviteBowlingPartyPlayer(playerId: string): void { this.send({ type: 'bowlingPartyInvite', playerId }); }

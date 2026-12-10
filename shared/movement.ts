@@ -18,7 +18,15 @@ export function shortestAngleDelta(from: number, to: number): number {
 export function isSafeMovementPosition(x: number, z: number): boolean {
   const radius = Math.hypot(x, z);
   return Number.isFinite(x) && Number.isFinite(z) && radius <= MOVEMENT_RULES.mapRadius && radius >= MOVEMENT_RULES.waterRadius &&
-    !isInsideTheaterCollider(x, z, 0.55) && !isInsidePlaygroundCollider(x, z, 0.55) && !isInsideHouseCollider(x, z, 0.55);
+    !isInsideTheaterCollider(x, z, 0.55) && !isInsidePlaygroundCollider(x, z, 0.55) && !isInsideHouseCollider(x, z, 0.55) && !isInsideGarageCollider(x, z, 0.55);
+}
+
+export function isInsideGarageCollider(x: number, z: number, padding = 0): boolean {
+  const { x: centerX, z: centerZ, rotationY, colliderHalfWidth, colliderHalfDepth } = WORLD_CONFIG.garage;
+  const dx = x - centerX, dz = z - centerZ;
+  const localX = Math.cos(rotationY) * dx - Math.sin(rotationY) * dz;
+  const localZ = Math.sin(rotationY) * dx + Math.cos(rotationY) * dz;
+  return Math.abs(localX) < colliderHalfWidth + padding && Math.abs(localZ) < colliderHalfDepth + padding;
 }
 
 export function isInsideHouseCollider(x: number, z: number, padding = 0): boolean {
@@ -67,7 +75,7 @@ export function stepMovement(current: MovementTransform, forwardAxis: number, tu
     const scale = MOVEMENT_RULES.mapRadius / Math.max(radius, 0.001);
     x *= scale; z *= scale;
   }
-  if (isInsideTheaterCollider(x, z, 0.55) || isInsidePlaygroundCollider(x, z, 0.55) || isInsideHouseCollider(x, z, 0.55)) return { ...current, rotY };
+  if (isInsideTheaterCollider(x, z, 0.55) || isInsidePlaygroundCollider(x, z, 0.55) || isInsideHouseCollider(x, z, 0.55) || isInsideGarageCollider(x, z, 0.55)) return { ...current, rotY };
   return { x, z, rotY };
 }
 

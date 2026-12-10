@@ -13,7 +13,7 @@ const restricted = [
 
 export function canUseTransport(room: Room, player: Player): boolean {
   return player.disconnectedAt === null && player.fishing === 'idle' && !player.arenaInstanceId && !player.bowlingInstanceId
-    && !player.islandOwnerName && !player.painting && !player.inPhotobooth && !player.seatedSeatId && !player.chairSeated
+    && !player.inHouse && !player.inGarage && !player.islandOwnerName && !player.painting && !player.inPhotobooth && !player.seatedSeatId && !player.chairSeated
     && player.ferrisSeatIndex === null && !player.carryingStoneId && !player.holdingFish && !player.holdingPainting
     && room.theater.currentPresenterId !== player.id && room.campfireCooking?.playerId !== player.id;
 }
@@ -26,7 +26,7 @@ function clearPosition(room: Room, owner: Player, x: number, z: number, radius: 
   if (WORLD_CONFIG.trees.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.35)
     || (!ignoreRocks && WORLD_CONFIG.rocks.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.65))) return false;
   for (const player of room.players.values()) {
-    if (player === owner || player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.islandOwnerName) continue;
+    if (player === owner || player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.inHouse || player.inGarage || player.islandOwnerName) continue;
     if (Math.hypot(x - player.x, z - player.z) < radius + 0.55) return false;
     if (player.transport && Math.hypot(x - player.transport.x, z - player.transport.z) < radius + 1.2) return false;
   }

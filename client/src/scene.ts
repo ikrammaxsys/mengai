@@ -333,6 +333,7 @@ export class GameScene {
     this.scene.add(this.crocodilePortal);
     this.buildBowlingAlley();
     this.buildHouse();
+    this.buildGarage();
     const ground = new THREE.Mesh(new THREE.CylinderGeometry(WORLD_CONFIG.groundRadius - 1, WORLD_CONFIG.groundRadius, 1.2, 20), this.material(LIGHTING_CONFIG.terrain.grassColor));
     ground.position.y = -0.62; ground.receiveShadow = true; ground.castShadow = true; this.island.add(ground);
     const top = new THREE.Mesh(createTerrainGeometry(WORLD_CONFIG.grassRadius, WORLD_CONFIG.trees), createTerrainMaterial());
@@ -480,6 +481,102 @@ export class GameScene {
     addWindow(1.3, 1.55, 1.72, 0);
     addWindow(-2.12, 1.55, 0, -Math.PI / 2);
     addWindow(2.12, 1.55, 0, Math.PI / 2);
+
+    this.scene.add(group);
+  }
+
+  private buildGarage(): void {
+    const garage = WORLD_CONFIG.garage;
+    const group = new THREE.Group();
+    group.position.set(garage.x, 0, garage.z);
+    group.rotation.y = garage.rotationY;
+
+    const foundation = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.22, 4.2), this.material('#7a808a'));
+    foundation.position.y = 0.11;
+    foundation.receiveShadow = true;
+    foundation.castShadow = true;
+    group.add(foundation);
+
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.06, 2.0), this.material('#555b66'));
+    apron.position.set(0, 0.03, 2.9);
+    apron.receiveShadow = true;
+    group.add(apron);
+
+    const walls = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.55, 3.8), this.material('#e6ebf2'));
+    walls.position.y = 1.49;
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    group.add(walls);
+
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.66, 0.28, 3.86), this.material('#e84a5f'));
+    stripe.position.y = 2.48;
+    group.add(stripe);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.28, 4.3), this.material('#2e3846'));
+    roof.position.y = 2.9;
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    group.add(roof);
+
+    const bayFrame = new THREE.Mesh(new THREE.BoxGeometry(2.65, 2.05, 0.16), this.material('#374151'));
+    bayFrame.position.set(0, 1.24, 1.9);
+    group.add(bayFrame);
+    const bayInner = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.85, 0.12), new THREE.MeshStandardMaterial({
+      color: '#1e293b',
+      emissive: '#ffb74d',
+      emissiveIntensity: 0.28,
+      roughness: 0.5,
+    }));
+    bayInner.position.set(0, 1.15, 1.94);
+    group.add(bayInner);
+
+    for (let i = 0; i < 3; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.14, 0.14), this.material(i % 2 === 0 ? '#cbd5e1' : '#94a3b8'));
+      slat.position.set(0, 1.95 - i * 0.16, 1.98);
+      group.add(slat);
+    }
+
+    // Mini car nose peeking out of the bay
+    const miniCar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.45, 0.65), this.material('#e84a5f'));
+    miniCar.position.set(0, 0.52, 2.05);
+    miniCar.castShadow = true;
+    group.add(miniCar);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.28, 0.35), this.material('#93c5fd'));
+    windshield.position.set(0, 0.84, 1.96);
+    group.add(windshield);
+    for (const hx of [-0.38, 0.38]) {
+      const headlight = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshStandardMaterial({
+        color: '#fff7cc',
+        emissive: '#ffd54f',
+        emissiveIntensity: 1.4,
+      }));
+      headlight.position.set(hx, 0.54, 2.38);
+      group.add(headlight);
+    }
+
+    const signBoard = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.62, 0.18), this.material('#1e293b'));
+    signBoard.position.set(0, 3.38, 1.75);
+    signBoard.castShadow = true;
+    group.add(signBoard);
+    const signTrim = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.42, 0.2), new THREE.MeshStandardMaterial({
+      color: '#f59e0b',
+      emissive: '#f59e0b',
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+    }));
+    signTrim.position.set(0, 3.38, 1.76);
+    group.add(signTrim);
+
+    for (const cx of [-1.65, 1.65]) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.42, 8), this.material('#f97316'));
+      cone.position.set(cx, 0.21, 2.55);
+      cone.castShadow = true;
+      group.add(cone);
+    }
+
+    const bayLight = new THREE.PointLight('#ffd180', 1.5, 9, 2);
+    bayLight.position.set(0, 2.2, 2.6);
+    group.add(bayLight);
 
     this.scene.add(group);
   }
