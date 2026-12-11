@@ -8,7 +8,6 @@ const { bowlingAlley, crocodilePortal, campfire, theater } = WORLD_CONFIG;
 const restricted = [
   [bowlingAlley.x, bowlingAlley.z, 7], [crocodilePortal.x, crocodilePortal.z, 3],
   [campfire.x, campfire.z, campfire.useRadius], [theater.x, theater.z, theater.interactionRadius],
-  [SHOP_CONFIG.stall.x, SHOP_CONFIG.stall.z, SHOP_CONFIG.stall.interactionRadius], [0, -20, 3],
 ];
 
 export function canUseTransport(room: Room, player: Player): boolean {
@@ -18,13 +17,15 @@ export function canUseTransport(room: Room, player: Player): boolean {
     && room.theater.currentPresenterId !== player.id && room.campfireCooking?.playerId !== player.id;
 }
 
-function clearPosition(room: Room, owner: Player, x: number, z: number, radius: number, ignoreRocks = false): boolean {
+function clearPosition(room: Room, owner: Player, x: number, z: number, radius: number, ignoreScenery = false): boolean {
   if (!isSafeMovementPosition(x, z) || Math.hypot(x, z) < MOVEMENT_RULES.waterRadius + radius
     || Math.hypot(x, z) > MOVEMENT_RULES.mapRadius - radius
     || isInsideTheaterCollider(x, z, radius) || isInsidePlaygroundCollider(x, z, radius)) return false;
   if (restricted.some(([cx, cz, distance]) => Math.hypot(x - cx, z - cz) < distance + radius)) return false;
-  if (WORLD_CONFIG.trees.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.35)
-    || (!ignoreRocks && WORLD_CONFIG.rocks.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.65))) return false;
+  if (!ignoreScenery && (Math.hypot(x - SHOP_CONFIG.stall.x, z - SHOP_CONFIG.stall.z) < SHOP_CONFIG.stall.interactionRadius + radius
+    || Math.hypot(x, z + 20) < 3 + radius)) return false;
+  if (!ignoreScenery && (WORLD_CONFIG.trees.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.35)
+    || WORLD_CONFIG.rocks.some(([cx, cz]) => Math.hypot(x - cx, z - cz) < radius + 0.65))) return false;
   for (const player of room.players.values()) {
     if (player === owner || player.disconnectedAt !== null || player.arenaInstanceId || player.bowlingInstanceId || player.islandOwnerName) continue;
     if (Math.hypot(x - player.x, z - player.z) < radius + 0.55) return false;

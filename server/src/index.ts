@@ -46,7 +46,10 @@ import { SHOP_SLOTS } from '../../shared/shop.js';
 import { changeTransport, stepTransport } from './transport.js';
 
 const TRANSPORT_ACTIONS = new Set(['transport_summon', 'transport_mount', 'transport_dismount', 'transport_recall']);
-const RIDING_MESSAGES = new Set(['chat', 'speaking', 'player_emoji']);
+const RIDING_MESSAGES = new Set([
+  'chat', 'speaking', 'player_emoji', 'jukebox:enqueue', 'jukebox:enqueue-library', 'jukebox:skip', 'jukebox:ended', 'jukebox:failed',
+  'shop_open', 'quote_sale', 'sell_selected', 'favourite_catch', 'sell_fish', 'sell_trophy', 'buy_item', 'equip', 'shop_pin',
+]);
 
 await initializeFileLogging();
 

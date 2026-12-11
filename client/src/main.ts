@@ -578,8 +578,9 @@ function isNearJukebox(): boolean {
 }
 
 function openJukebox(): void {
-  if (roomPlayers.get(selfId)?.transport?.mounted) return;
   if (!joined || !isNearJukebox()) return;
+  keys.clear();
+  touchControls.releaseMovement();
   jukebox.open();
 }
 
@@ -1057,6 +1058,12 @@ function togglePaintingMode(): void {
  */
 function performPrimaryAction(): void {
   if (farmMode) { if (farmView.isNearExit()) network.leaveFarm(); else farmView.interact(); return; }
+  if (roomPlayers.get(selfId)?.transport?.mounted) {
+    if (isNearJukebox()) openJukebox();
+    else if (isNearShop()) openShop();
+    else transportContextAction();
+    return;
+  }
   if (transportContextAction()) return;
   if (!joined || isPhotoboothMode || jukebox.isOpen) return;
   if (paintingController.isActive()) return;
@@ -1181,7 +1188,7 @@ function touchControlLabels(mode: TouchUiMode): { primary: string; secondary: st
     return { primary, secondary: '' };
   }
   if (reelGame) return { primary: 'Reel', secondary: 'Lift' };
-  if (roomPlayers.get(selfId)?.transport?.mounted) return { primary: 'Dismount', secondary: 'Boost' };
+  if (roomPlayers.get(selfId)?.transport?.mounted) return { primary: isNearJukebox() ? 'Jukebox' : isNearShop() ? 'Shop' : 'Dismount', secondary: 'Boost' };
   if (nearOwnTransport()) return { primary: 'Mount', secondary: 'Cast' };
   const fishing = scene.fishingState();
   const secondary = fishing === 'bite' ? 'Reel' : fishing === 'casting' || fishing === 'waiting' ? 'Stop' : 'Cast';
@@ -4238,7 +4245,7 @@ function animate(now: number): void {
   }
   if (joined && !houseMode && roomPlayers.get(selfId)?.transport?.mounted) {
     if (now - lastTransportInputAt >= 50) {
-      const blocked = !shopModal.classList.contains('hidden') || isPageHidden;
+      const blocked = !shopModal.classList.contains('hidden') || jukebox.isOpen || isPageHidden;
       network.transportInput(blocked ? 0 : input.forward, blocked ? 0 : input.turn,
         !blocked && (keys.has('shift') || input.isHeld('secondary')), blocked || keys.has('space'));
       lastTransportInputAt = now;

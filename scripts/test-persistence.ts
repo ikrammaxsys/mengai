@@ -236,6 +236,18 @@ try {
   assert.match(changeTransport(rideRoom, ridePlayer, 'transport_summon', 'brown-horse', 1001) ?? '', /Wait/);
   assert.equal(changeTransport(rideRoom, ridePlayer, 'transport_mount', '', 1010), undefined);
   assert.equal(rooms.snapshot(rideRoom)[0].transport?.mounted, true);
+  const ride = ridePlayer.transport!;
+  Object.assign(ride, { x: 13, z: 5.5, facing: 0, speed: 3 });
+  ridePlayer.transportInput = { forward: 1, turn: 0, brake: false, boost: true, at: 1020 };
+  stepTransport(rideRoom, ridePlayer, 1020, 0.05);
+  assert.ok(ride.z > 5.5, 'mounted ride moves into tree clearance');
+  Object.assign(ride, { x: 0, z: -16, facing: Math.PI, speed: 3 });
+  stepTransport(rideRoom, ridePlayer, 1020, 0.05);
+  assert.ok(ride.z < -16, 'mounted ride moves into photobooth clearance');
+  Object.assign(ride, { x: -7.5, z: -6.5, facing: Math.PI, speed: 3 });
+  stepTransport(rideRoom, ridePlayer, 1020, 0.05);
+  assert.ok(ride.z < -6.5, 'mounted ride can approach the shop');
+  Object.assign(ride, { x: 0, z: 6.9, facing: Math.PI, speed: 0 });
   for (let now = 1050; now < 4500; now += 50) {
     ridePlayer.transportInput = { forward: 1, turn: 0, brake: false, boost: true, at: now };
     stepTransport(rideRoom, ridePlayer, now, 0.05);
